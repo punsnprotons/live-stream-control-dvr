@@ -1,0 +1,211 @@
+"""Single-clock local player. No URL, seek, pause, playback speed or browser input."""
+from collections import deque
+import ctypes as ct
+import os
+import queue
+import subprocess
+import sys
+import threading
+import time
+import zlib
+from types import SimpleNamespace
+
+import av
+import sdl2 as s
+
+RATE = 44100
+BPS = RATE * 4
+BLOCK = BPS // 10
+
+
+def checked(value):
+    if value is None or (isinstance(value, int) and value < 0):
+        raise RuntimeError(s.SDL_GetError().decode(errors='replace'))
+    return value
+
+
+def decode(pipe, items):
+    try:
+        with av.open(pipe, format='nut') as container:
+            video = container.streams.video[0]
+            video.codec_context.thread_count = 4
+            video.codec_context.thread_type = 'AUTO'
+            for packet in container.demux():
+                if packet.stream.type == 'audio':
+                    if packet.size:
+                        items.put(('audio', float(packet.pts * packet.time_base), bytes(packet)))
+                else:
+                    for frame in packet.decode():
+                        items.put(('video', float(frame.pts * frame.time_base), frame))
+        items.put(('end', None, None))
+    except Exception as exc:
+        items.put(('error', None, exc))
+
+
+def mute_status(window, muted):
+    label = b'MUTED  |  M for sound' if muted else b'Audio on  |  M to mute'
+    s.SDL_SetWindowTitle(window, b'FC  |  ' + label + b'  |  F fullscreen')
+    print('MUTED', int(muted), flush=True)
+
+
+def device_audio(pcm, muted):
+    # Only the output gain changes. Never discard a packet or change the clock.
+    return bytes(len(pcm)) if muted else pcm
+
+
+def pump(items, device, state):
+    """Feed the device and clock on a worker. Window activity cannot gate sound."""
+    partial = bytearray()
+    pending = deque()
+    submitted = 0
+    origin = None
+    running = ended = False
+    try:
+        while not state.stop:
+            queued = s.SDL_GetQueuedAudioSize(device)
+            drained = running and not queued and not ended
+            if drained:
+                s.SDL_PauseAudioDevice(device, 1)
+                running = False
+            if not ended and queued < 2 * BPS:
+                for _ in range(12):
+                    try:
+                        kind, stamp, data = items.get_nowait()
+                    except queue.Empty:
+                        break
+                    if kind == 'error':
+                        raise data
+                    if kind == 'end':
+                        ended = True
+                        if partial:
+                            pending.append((submitted, len(partial)//4, zlib.adler32(partial, 0)))
+                        break
+                    if kind == 'video':
+                        state.frames.append((stamp, data))
+                        continue
+                    if origin is None:
+                        origin = stamp
+                    if len(data) % 4:
+                        raise ValueError('Incomplete stereo sample')
+                    checked(s.SDL_QueueAudio(device, device_audio(data, state.muted), len(data)))
+                    submitted += len(data)
+                    partial.extend(data)
+                    while len(partial) >= BLOCK:
+                        checksum = zlib.adler32(partial[:BLOCK], 0)
+                        del partial[:BLOCK]
+                        pending.append((submitted-len(partial), BLOCK//4, checksum))
+            queued = s.SDL_GetQueuedAudioSize(device)
+            if not running and (queued >= BPS or ended):
+                if origin is None:
+                    raise RuntimeError('No audio')
+                s.SDL_PauseAudioDevice(device, 0)
+                running = True
+            consumed = submitted - queued
+            if running:
+                state.clock = origin + consumed/BPS
+            while pending and pending[0][0] <= consumed:
+                _, count, checksum = pending.popleft()
+                print(f'PCM {count} {checksum:08X} {state.shown}', flush=True)
+            # Report the final consumed PCM block before the empty queue.
+            # Otherwise that trailing block looks like a false restart.
+            if drained:
+                print('UNDERRUN', flush=True)
+            if ended and not queued:
+                time.sleep(.15)
+                return
+            time.sleep(.006)
+    except Exception as exc:
+        state.error = exc
+    finally:
+        state.done = True
+
+
+def play(items, device, renderer, window, muted):
+    mute_status(window, muted)
+    # Limit video memory even if the compositor suspends the window.
+    state = SimpleNamespace(stop=False, done=False, muted=muted, error=None,
+                            clock=None, shown=0, frames=deque(maxlen=140))
+    thread = threading.Thread(target=pump, args=(items, device, state))
+    thread.start()
+    texture = None
+    event = s.SDL_Event()
+    try:
+        while not state.done or state.frames:
+            if state.error:
+                raise state.error
+            while s.SDL_PollEvent(ct.byref(event)):
+                if event.type == s.SDL_QUIT:
+                    raise RuntimeError('Native window closed')
+                if event.type == s.SDL_KEYDOWN and not event.key.repeat:
+                    if event.key.keysym.sym == s.SDLK_m:
+                        state.muted = not state.muted
+                        mute_status(window, state.muted)
+                    elif event.key.keysym.sym == s.SDLK_f:
+                        full = s.SDL_GetWindowFlags(window) & s.SDL_WINDOW_FULLSCREEN
+                        s.SDL_SetWindowFullscreen(window, 0 if full else s.SDL_WINDOW_FULLSCREEN_DESKTOP)
+            if (state.frames and state.clock is not None
+                    and (state.frames[0][0] <= state.clock or state.done)):
+                stamp, frame = state.frames.popleft()
+                if frame.format.name != 'yuv420p':
+                    frame = frame.reformat(format='yuv420p')
+                if not texture:
+                    texture = s.SDL_CreateTexture(renderer, s.SDL_PIXELFORMAT_IYUV,
+                                                  s.SDL_TEXTUREACCESS_STREAMING, frame.width, frame.height)
+                    if not texture:
+                        raise RuntimeError('Video texture unavailable')
+                    checked(s.SDL_RenderSetLogicalSize(renderer, frame.width, frame.height))
+                planes = []
+                for p in frame.planes:
+                    planes.extend((ct.cast(p.buffer_ptr, ct.POINTER(ct.c_uint8)), p.line_size))
+                checked(s.SDL_UpdateYUVTexture(texture, None, *planes))
+                checked(s.SDL_RenderClear(renderer))
+                checked(s.SDL_RenderCopy(renderer, texture, None, None))
+                s.SDL_RenderPresent(renderer)
+                state.shown += 1
+            time.sleep(.003)
+        if state.error:
+            raise state.error
+    finally:
+        state.stop = True
+        thread.join()
+
+
+def main():
+    checked(s.SDL_Init(s.SDL_INIT_VIDEO | s.SDL_INIT_AUDIO))
+    device = 0
+    source = None
+    try:
+        flags = s.SDL_WINDOW_RESIZABLE
+        if '--muted' in sys.argv[1:] and os.environ.get('DVR_HIDDEN_TEST') == '1':
+            flags |= s.SDL_WINDOW_HIDDEN
+        window = s.SDL_CreateWindow(b'FC | Native programme', s.SDL_WINDOWPOS_CENTERED,
+                                     s.SDL_WINDOWPOS_CENTERED, 960, 540, flags)
+        renderer = s.SDL_CreateRenderer(window, -1, 0) if window else None
+        if not renderer:
+            raise RuntimeError('Native video output unavailable')
+        spec = s.SDL_AudioSpec(RATE, s.AUDIO_S16LSB, 2, 1024)
+        device = s.SDL_OpenAudioDevice(None, 0, ct.byref(spec), None, 0)
+        if not device:
+            raise RuntimeError('Native sound output unavailable')
+        # Decode once into interleaved PCM and H.264. Audio device consumption
+        # controls presentation even when the window is obscured or unfocused.
+        source = subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-probesize','512000',
+            '-analyzeduration','500000','-f','mpegts','-i','pipe:0','-map','0:v:0','-map','0:a:0',
+            '-c:v','copy','-c:a','pcm_s16le','-ar',str(RATE),'-ac','2','-f','nut','pipe:1'],
+            stdin=sys.stdin.buffer, stdout=subprocess.PIPE)
+        items = queue.Queue(maxsize=48)
+        threading.Thread(target=decode,args=(source.stdout,items),daemon=True).start()
+        play(items, device, renderer, window, '--muted' in sys.argv[1:])
+        if source.wait(timeout=5):
+            raise RuntimeError('Input decoder failed')
+    finally:
+        if source and source.poll() is None:
+            source.kill()
+            source.wait()
+        if device:
+            s.SDL_CloseAudioDevice(device)
+        s.SDL_Quit()
+
+
+if __name__ == '__main__':
+    main()

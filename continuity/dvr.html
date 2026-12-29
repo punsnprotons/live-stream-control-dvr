@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FC · DVR preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101e30;color:#f2f6ff;font:16px/1.45 system-ui,sans-serif}main{max-width:910px;margin:auto;padding:24px}header,.row{display:flex;align-items:center;gap:18px;justify-content:space-between;flex-wrap:wrap}header{font-weight:650;border-bottom:1px solid #38526b;padding-bottom:14px}small{color:#aac5df;letter-spacing:.06em;font-size:12px}b{color:#ffcd8a}h1{font-size:clamp(22px,4vw,34px);margin:19px 0 6px}p{margin:4px 0 16px;color:#bfd1e7}#player{border:0;width:100%;height:auto;aspect-ratio:16/9;min-height:215px;background:#081421}button,a{background:#78dece;color:#062734;padding:10px 16px;font:600 14px system-ui;border-radius:5px;text-decoration:none;border:0;cursor:pointer}button:disabled{opacity:.45;cursor:default}a{background:#1e3955;color:#d9eaff}.row{margin-top:14px}#facts{font-variant-numeric:tabular-nums;color:#9edace}footer{padding-top:18px;font-size:14px;color:#ffd599}
+</style></head><body><main>
+<header><span>FC &nbsp; / &nbsp; DVR recovery</span><b>PREVIEW ONLY · KEEP OFF AIR</b></header>
+<h1 id="headline" role="status">Connecting to the receiver</h1>
+<p id="detail">Waiting for a verified clock and a missing segment.</p>
+<div id="player"></div>
+<div class="row"><span id="facts">Reading timeline…</span><button id="retry" disabled>Re-cue gap</button><a href="https://www.youtube.com/watch?v=__VIDEO_ID__" target="_blank" rel="noopener">Open on YouTube ↗</a></div>
+<footer>Keep the hall on the verified feed or holding slide. Check for ads, the last complete phrase and clean sound in headphones before taking any output. Never route this page automatically.</footer>
+</main>
+<script>
+const id='__VIDEO_ID__', el=s=>document.getElementById(s);
+let yt,ready=false,failed='',data=null,last='',active=null,queued=0,blocked=false;
+function show(h,d){el('headline').textContent=h;el('detail').textContent=d}
+// Measure real playback at initial live join. Duration can be hours ahead while loading.
+let anchor=null, sample=null;
+function calibrate(now,pos,playing){
+ if(anchor || !playing || !Number.isFinite(pos) || pos<1)return;
+ if(!sample){sample={now,pos};return}
+ const elapsed=now-sample.now,advance=pos-sample.pos;
+ if(elapsed<2)return;
+ if(elapsed<=10 && advance>=1 && Math.abs(elapsed-advance)<1.25)
+    anchor={now,pos,mono:performance.now()/1000};
+ sample={now,pos}
+}
+function start(){
+ yt=new YT.Player('player',{videoId:id,playerVars:{playsinline:1,controls:1,origin:location.origin},
+ events:{onReady:e=>{ready=true;e.target.mute();e.target.playVideo()},
+ onError:e=>{failed='YouTube player error '+e.data},
+ onAutoplayBlocked:()=>{blocked=true}}})
+}
+window.onYouTubeIframeAPIReady=start;
+function tick(){
+ const d=data?.dvr;
+ const now=Date.now()/1000;
+ if (!d){show('Receiver offline','Do not rely on the last cue. Check the receiver.');return}
+ if(failed){show(failed,'Open the original player off-air. Check access, embedding and DVR.');return}
+ if(!ready){show('Waiting for YouTube','Check internet access. Use the official player if loading fails.');return}
+ const pos=yt.getCurrentTime(),edge=yt.getDuration(),state=yt.getPlayerState();
+ const playing=state===1;
+ calibrate(now,pos,playing);
+ const live=anchor?anchor.pos+now-anchor.now:null;
+ el('facts').textContent='Player '+Math.round(pos)+' s   ·   '+(anchor?'Approx. '+Math.round(live-pos)+' s behind':'Calibrating live clock');
+ el('retry').disabled=!d.armed || !d.utc;
+ if(!d.armed){
+   el('facts').textContent+=data?.local===false?' · Receiver disconnected':'';
+   if(active){yt.pauseVideo();active=null;last=''}
+   show(d.gap==null?'Monitoring the live feed':'Waiting for reconnection',d.message+' · '+d.retrieved+' recovered from history. Stay off air.');return
+ }
+ if(!d.utc){show('Gap has no time reference','Check the opening manually. Do not jump to live.');return}
+ const age=now-d.utc;
+ const key=String(d.gap)+'/'+d.utc;
+ const hint='Segment '+d.gap+' · gap about '+Math.round(age)+' s ago · '+d.message;
+ if(!Number.isFinite(age)||age<0||age>86400){show('Check the programme clock',hint);return}
+ if(last!==key){
+   if(anchor && (Math.abs(now-anchor.now-(performance.now()/1000-anchor.mono))>3)){
+     show('Hold · computer clock changed','Check the exact phrase manually.');return
+   }
+   if(anchor && state===2){yt.playVideo();return}
+   if(!playing || !anchor || !Number.isFinite(edge) || edge<=0){
+     show(blocked?'Start playback in the preview':'Waiting for the player',hint);return
+   }
+   const target=Math.floor(live-age-(d.timed?15:35));
+   if(!Number.isFinite(target)||target<0){show('Requested point predates the player',hint);return}
+   active={target,seen:0,previous:null,done:false,unsafe:false};
+   last=key;queued=now;yt.mute();yt.seekTo(target,true);
+   show('Rewinding off-air',hint);return
+ }
+ if(!active)return;
+ const a=active;
+ el('facts').textContent+='   ·   Target '+a.target+' s';
+ if(a.done){
+   if(state!==2||Math.abs(pos-a.target)>8)show('Check preview · cue moved',hint);
+   else show('Cue paused · verify the phrase',hint+' · Preview only. Ads may still play.');
+   return
+ }
+ if(a.unsafe){show('Hold · verify manually',hint+' · Rewind unavailable, delayed or inaccurate.');return}
+ if(now-queued>45){a.unsafe=true;return}
+ if(playing && pos>=a.target-6 && pos<=a.target+7){
+   if(a.previous!==null && pos>a.previous && pos-a.previous<2.5)a.seen+=pos-a.previous;
+   a.previous=pos;
+   if(a.seen>=1.5){yt.pauseVideo();a.done=true}
+ }else{a.previous=null;a.seen=0}
+ show('Checking the seek position',hint+' · Watch for ads or a jump to live.');
+}
+el('retry').onclick=()=>{last='';active=null;yt.mute();yt.playVideo()};
+async function poll(){
+ try{const response=await fetch('/status',{cache:'no-store',signal:AbortSignal.timeout(2500)});
+ if(!response.ok)throw Error();data=await response.json()}
+ catch{data=null}
+ try{tick()}finally{setTimeout(poll,500)}
+}
+poll()
+</script>
+<script src="https://www.youtube.com/iframe_api" onerror="failed='Cannot load YouTube'"></script>
+</body></html>

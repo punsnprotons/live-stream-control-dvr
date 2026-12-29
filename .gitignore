@@ -1,0 +1,13 @@
+/target/
+*.log
+*.csv
+*.jsonl
+*.zip
+*.sock
+.env
+.env.*
+.DS_Store
+.idea/
+.vscode/
+
+/.venv/

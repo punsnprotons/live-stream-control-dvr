@@ -1,0 +1,236 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FC · Programme output</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e6f2ff;background:#060e19;font:16px/1.4 system-ui,sans-serif}main{height:100dvh;display:grid;grid-template-rows:1fr auto}#screen{min-height:0;display:grid;place-items:center;background:#000}video,iframe{height:100%;width:100%;object-fit:contain;border:0;min-height:0}footer{padding:16px 4vw;display:flex;align-items:center;gap:20px;flex-wrap:wrap;background:#11233a}b{font-size:20px;color:#8be1ce}small{color:#c7dafa;font-size:14px}button{color:#072230;border:0;background:#8be1ce;padding:12px 18px;border-radius:5px;font-size:16px;font-weight:650}#banner{text-align:center;max-width:700px;padding:20px}#banner p{color:#b5cce1}main.show footer{display:none}main.show{grid-template-rows:1fr}
+#screen.pair{grid-template-columns:minmax(0,1fr) minmax(356px,30%);gap:10px}
+#screen.pair iframe{height:auto;aspect-ratio:16/9;min-height:200px}
+@media(max-width:740px){#screen.pair{grid-template-columns:1fr;grid-template-rows:1fr 220px}}
+</style></head>
+<body><main id="main"><div id="screen"><div id="banner"><h1>Programme output</h1>
+<p>Arm only on the intended output. The live check starts muted. When the reserve fills, playback starts with sound. YouTube may show ads.</p>
+<button id="arm">Arm automatic playback</button></div></div>
+<footer><b id="phase">Waiting</b><small id="info"></small><small id="mode"></small></footer></main>
+<script>
+const ID='__VIDEO__',KEY='__KEY__',lab=__MUTED__,viewer=crypto.randomUUID(),el=id=>document.getElementById(id);
+const screenBox=el('screen'),headers={'X-Programme':KEY,'X-Viewer':viewer};
+let state='calibrate',reason='',player=null,frameReady=false,api=false,startRequested=lab;
+let anchor=null,first=null,video=null,media=null,drained=false,started=false,status=null,seen=0,previous=null;
+let target=0,edge=0,yt=0,muted=true,limit=0,taken=0,record=0,finalPos=0,frameCount=0,badSince=0;
+const now=()=>Date.now()/1000,mono=()=>performance.now()/1000;
+el('mode').textContent=lab?'MUTED REHEARSAL':'AUTOMATIC OUTPUT';
+function mark(name,detail=''){
+ state=name;reason=detail;el('phase').textContent=name.toUpperCase()+'  '+detail;
+ el('main').classList.toggle('show',!lab&&['buffer','drain','seeking','dvr'].includes(state));
+ record=0;
+}
+function removePlayer(){
+ if(player){try{player.destroy()}catch{}}
+ frameReady=false;player=null;
+}
+function slate(line){
+ const node=document.createElement('h2');node.textContent=line;screenBox.replaceChildren(node)
+}
+function hold(why){
+ if(state==='hold')return;
+ if(video){video.muted=true;video.pause()}
+ if(frameReady){try{player.mute();player.pauseVideo()}catch{}}
+ removePlayer();screenBox.classList.remove('pair');muted=true;mark('hold',why);slate('Please stand by')
+}
+// A rejected standby should never cut off an intact local tail.
+let pendingFailure='';
+function rejectStandby(why){
+ if(!video||!started||drained||!status?.programme?.gap)return hold(why);
+ pendingFailure=why;standby=false;requested=false;
+ removePlayer();screenBox.classList.remove('pair');mark('drain',why)
+}
+function makePlayer(fallback){
+ if(fallback&&video&&!drained)screenBox.classList.add('pair');
+ else screenBox.replaceChildren();
+ const place=document.createElement('div');screenBox.append(place);
+ const vars={playsinline:1,controls:1,origin:location.origin};
+ if(fallback)vars.start=target;
+ player=new YT.Player(place,{videoId:ID,playerVars:vars,events:{
+ onReady:e=>{if(e.target!==player)return;frameReady=true;e.target.mute();e.target.playVideo()},
+ onError:e=>{if(e.target===player)rejectStandby('YouTube error '+e.data)},
+ onAutoplayBlocked:e=>{if(e.target===player)rejectStandby('Autoplay denied')}
+ }});
+}
+window.onYouTubeIframeAPIReady=()=>{api=true};
+el('arm').onclick=()=>{startRequested=true};
+function calibrate(pos,playing){
+ if(!playing||!Number.isFinite(pos)||pos<1)return;
+ if(!first){first={m:mono(),pos};return}
+ const dt=mono()-first.m;
+ if(dt<2.5)return;
+ if(dt<=8&&Math.abs(pos-first.pos-dt)<1.25){
+   anchor={pos,at:now(),m:mono()};
+   removePlayer();slate('Preparing the programme');mark('armed','Clock aligned');
+   attach().catch(e=>hold('Media pipeline '+e.name+' '+e.message))
+ }
+ first=null;
+}
+function once(node,event){
+ return new Promise((ok,fail)=>{
+   const done=()=>{clear();ok()},bad=()=>{clear();fail(new Error(event+' '+(video?.error?.message||'no media error')))};
+   const clear=()=>{node.removeEventListener(event,done);node.removeEventListener('error',bad)};
+   node.addEventListener(event,done);node.addEventListener('error',bad)
+ })
+}
+async function attach(){
+ const mime='video/mp4; codecs="avc1.640028, mp4a.40.2"';
+ if(!window.MediaSource||!MediaSource.isTypeSupported(mime))throw new Error('format');
+ video=document.createElement('video');video.muted=true;video.playsInline=true;
+ video.onerror=()=>{if(!drained)hold('Local decoder error '+video.error?.message)};
+ video.onended=()=>{
+   drained=true;finalPos=video.currentTime;localEndAt=now();video.muted=true;
+   if(state==='seeking'&&Math.abs(finalPos-status.programme.gap.sent)>1.5)return hold('Local ending mismatch');
+   transfer();finish();
+ };
+ media=new MediaSource();
+ const opening=once(media,'sourceopen');
+ video.src=URL.createObjectURL(media);screenBox.replaceChildren(video);
+ await opening;
+ const sb=media.addSourceBuffer(mime);
+ await report();
+ const res=await fetch('/programme/feed',{headers,cache:'no-store'});
+ if(!res.ok)throw new Error('feed');
+ const reader=res.body.getReader();
+ while(state!=='hold'){
+   const {value,done}=await reader.read();
+   if(done){media.endOfStream();break}
+   if(video.currentTime>50&&sb.buffered.length&&sb.buffered.start(0)<video.currentTime-40){
+     const cleared=once(sb,'updateend');sb.remove(0,video.currentTime-25);await cleared
+   }
+   const updated=once(sb,'updateend');sb.appendBuffer(value);await updated;
+   if(!started&&video.buffered.length&&video.buffered.end(0)>0.3){
+      started=true;video.muted=lab;muted=video.muted;
+      await video.play();mark('buffer','Local programme')
+   }
+ }
+}
+let early=false,standby=false,requested=false,unmutedAt=0,requestAt=0,localEndAt=0,startedSeek=0;
+let boundary=0,lastPosAt=0,muteRetry=0;
+function transfer(){
+ if(state!=='seeking'||!standby||requested||!frameReady||player.getPlayerState()!==1)return;
+ const at=player.getCurrentTime();
+ if(!Number.isFinite(at)||at>boundary+1||at<boundary-10||mono()-lastPosAt>1.2)return;
+ requested=true;requestAt=now();
+ if(!lab)player.unMute()
+}
+function finish(){
+ if(!requested||!drained||!frameReady||state!=='seeking')return;
+ if(!lab&&player.isMuted()){
+   if(now()-requestAt>2)hold('DVR sound blocked');
+   return
+ }
+ if(!lab&&!unmutedAt)unmutedAt=now();
+ muted=player.isMuted();
+ if(video&&video.parentNode===screenBox)video.remove();
+ screenBox.classList.remove('pair');
+ taken=mono();lastCheck=mono();mark('dvr','YouTube programme')
+}
+function nearEnd(){
+ if(state!=='seeking'||!standby||!early||requested||!video||drained)return;
+ const left=status.programme.gap.sent-video.currentTime;
+ if(left<=.075&&left>=-.1)transfer()
+}
+function transition(g){
+ const diff=now()-anchor.at-(mono()-anchor.m);
+ const left=drained?0:g.sent-finalPos;
+ if(Math.abs(diff)>3||!g.utc||g.utc>now()+1||(drained&&Math.abs(finalPos-g.sent)>1.5)||left<0||left>40)
+   return rejectStandby('Clock or local endpoint mismatch');
+ // Within one uninterrupted live clock, anchor at the initial playing position.
+ // Bias early to repeat the preceding phrase. Never seek to the live edge.
+ early=!drained;
+ boundary=anchor.pos+g.utc-anchor.at-2;
+ target=Math.floor(boundary-left-(early?0:4));
+ startedSeek=mono();
+ if(!Number.isFinite(target)||target<0||target>=anchor.pos+mono()-anchor.m)
+   return rejectStandby('No valid earlier position');
+ limit=mono()+45;mark('seeking',early?'Preparing DVR while local audio plays':'Opening DVR');makePlayer(true)
+}
+function advance(){
+ const p=status?.programme;
+ if(!p||state==='hold'||state==='ended')return;
+ if(p.error)return hold('Output unavailable');
+ if(state==='calibrate'&&startRequested&&'__EXACT__'==='true'){
+   mark('armed','Exact DVR · one player');
+   attach().catch(e=>hold('Media pipeline '+e.name+' '+e.message));
+   return
+ }
+ if(state==='calibrate'&&startRequested&&api&&!player)makePlayer(false);
+ if(video){
+   finalPos=video.currentTime;frameCount=video.getVideoPlaybackQuality?.().totalVideoFrames||0;
+   if(!lab&&started&&!drained&&video.muted)return hold('Local audio unavailable')
+ }
+ if(pendingFailure){if(drained)hold(pendingFailure);return}
+ if(state==='buffer'&&video&&video.readyState<3&&status.phase==='Hold'&&!p.gap&&reason!=='Waiting for input')mark('buffer','Waiting for input');
+ if(state==='buffer'&&p.gap)mark('drain','Finishing local output');
+ if(state==='drain'&&!drained&&p.flushed&&status.local&&p.gap&&p.gap.sent-finalPos>=5){
+   transition(p.gap);return
+ }
+ if(drained&&['buffer','drain','waiting'].includes(state)&&p.flushed){
+   if(p.finished&&!p.gap){mark('ended','Programme complete');slate('Programme complete');return}
+   if(!p.gap)return hold('Missing boundary');
+   if(!status.local){mark('waiting','Restoring connection');slate('Please stand by');return}
+   transition(p.gap);return
+ }
+ if(state==='seeking'&&mono()>limit)return rejectStandby('DVR target not confirmed');
+ if(!frameReady)return;
+ const pos=player.getCurrentTime(),playing=player.getPlayerState()===1;
+ if(!Number.isFinite(pos))return;
+ yt=pos;muted=player.isMuted();edge=player.getDuration()||0;
+ if(requested&&!muted&&!unmutedAt)unmutedAt=now();
+ if(state==='calibrate'){calibrate(pos,playing);return}
+ if(state==='seeking'){
+   if(requested){finish();return}
+   const progress=mono()-startedSeek;
+   if(playing&&pos>=target-7&&pos<=target+progress+2&&pos<=boundary+1){
+     if(previous!==null&&pos>previous&&pos-previous<1.7){
+        seen+=pos-previous;lastPosAt=mono()
+     }else if(previous!==null&&Math.abs(pos-previous)>1.7){seen=0;standby=false}
+     previous=pos;
+     if(seen>=1.25&&mono()-lastPosAt<.9){
+       if(!standby){standby=true;mark('seeking','DVR advancing · local audio active')}
+       if(drained){transfer();finish()}else nearEnd()
+     }
+   }else{seen=0;previous=null;standby=false;
+     if(playing&&!stateSeekRequested){stateSeekRequested=true;player.seekTo(target,true)}
+   }
+ }else if(state==='dvr'){
+    if(!lab&&muted){
+      if(!muteRetry&&mono()-taken<5){muteRetry=mono();player.unMute();return}
+      if(!muteRetry||mono()-muteRetry>.45)return hold('DVR sound blocked');
+    }
+    if(!playing){if(!badSince)badSince=mono();if(mono()-badSince>6)hold('DVR stopped')}
+    else{
+      badSince=0;
+      if(previous!==null&&(pos-previous>Math.max(5,mono()-lastCheck+2)||pos<previous-3))
+        return hold('DVR position jumped');
+      previous=pos
+    }
+    lastCheck=mono()
+ }
+}
+let stateSeekRequested=false,lastCheck=0;
+async function report(){
+ const post=await fetch('/programme/report',{method:'POST',headers:{...headers,'Content-Type':'application/json'},
+ body:JSON.stringify({viewer,state,wall:now(),requestAt,unmutedAt,localEndAt,boundary,pos:finalPos,frames:frameCount,yt,target,edge,muted,reason,muteRetry,
+ audioBytes:video?.webkitAudioDecodedByteCount||0,dropped:video?.getVideoPlaybackQuality?.().droppedVideoFrames||0}),signal:AbortSignal.timeout(3000)});
+ if(!post.ok)throw Error('Output already in use');
+ record=mono()
+}
+async function run(){
+ try{
+  const r=await fetch('/status',{cache:'no-store',signal:AbortSignal.timeout(3000)});
+  if(!r.ok)throw Error('status');
+  status=await r.json();advance();
+  el('info').textContent='Reserve '+(status.reserve||0)+' s  ·  Local '+finalPos.toFixed(1)+' s  ·  Frames '+frameCount+'  ·  DVR '+Math.floor(yt)+'  ·  Target '+target;
+  if(mono()-record>.9||!record)await report()
+ }catch(e){hold('Monitor connection failed')}
+ setTimeout(run,state==='seeking'?80:225)
+}
+setInterval(nearEnd,12);
+run();
+</script><script src="https://www.youtube.com/iframe_api" onerror="hold('YouTube player unavailable')"></script></body></html>

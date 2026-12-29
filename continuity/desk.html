@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FC • Playback reserve</title>
+<style>
+:root{color-scheme:dark;--ink:#f3f8ff;--paper:#102239;--sub:#adbfda;--teal:#74ded1;--amber:#ffd594;--bad:#ff997e}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);font:16px/1.45 system-ui,sans-serif;color:var(--ink)}main{max-width:1020px;margin:auto;padding:36px 5vw}header,.row,footer,.scale{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #415471;padding-bottom:20px}header b{font-size:20px}small,.label{font-size:13px;letter-spacing:.06em;color:var(--sub)}.row{padding:40px 0 26px}#phase{font-weight:660;font-size:clamp(28px,5vw,52px);letter-spacing:-1.5px}#clock{font:600 clamp(48px,9vw,88px)/1.1 'SF Mono',Consolas,monospace;letter-spacing:-.07em;color:var(--teal)}.label{text-transform:uppercase}#message{background:#19334c;padding:16px 20px;border-left:4px solid var(--teal);min-height:56px;margin-bottom:34px}#message.bad{color:var(--amber);border-color:var(--bad)}canvas{width:100%;height:94px;display:block;margin:7px 0 0}.scale{color:var(--sub);font:14px monospace}.key{margin:22px 0 42px;display:flex;gap:18px;flex-wrap:wrap;font-size:14px}.key b{font-size:16px;margin-right:5px}.numbers{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #415471;border-bottom:1px solid #415471;padding:22px 0;gap:16px}.numbers strong{font:550 24px/1.6 monospace;display:block}footer{margin-top:27px;color:var(--sub);font-size:14px}#live{color:var(--teal)}@media(max-width:680px){.numbers{grid-template-columns:1fr 1fr}.row{padding:26px 0}.key{margin:15px 0;gap:8px}main{padding-top:18px}}
+</style></head>
+<body><main><header><b>FC &nbsp; / &nbsp; Playback reserve</b><small id="live">CONNECTING</small></header>
+<div class="row"><div><div class="label">Receiver</div><div id="phase">Connecting</div></div><div><div class="label" id="clockLabel">Continuous media ahead</div><div id="clock">—:—</div></div></div>
+<div id="message" role="status">Waiting for the first playlist.</div>
+<div class="label">Programme sequence</div><canvas id="bar" height="114" width="1800" role="img" aria-label="Segments sent, ready, missing or held beyond a gap"></canvas>
+<div class="scale"><span id="start">—</span><span id="next">—</span><span id="last">—</span></div>
+<div class="key"><span><b style="color:#8ca9dc">■</b>Sent to player</span><span><b style="color:#74ded1">■</b>Ready</span><span><b style="color:#ff997e">■</b>Gap</span><span><b style="color:#ffd594">■</b>Beyond gap</span><span><b style="color:#455b77">■</b>Pending</span></div>
+<div class="numbers"><div><small>Startup target</small><strong id="target">—</strong></div><div><small>Sent to player</small><strong id="sent">—</strong></div><div><small id="repairLabel">Mirror repairs</small><strong id="repair">—</strong></div><div><small>In memory</small><strong id="mib">—</strong></div></div>
+<p id="dvr" hidden></p>
+<footer>Monitor the projected picture and console audio separately. Keep a second receiver aligned.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id),fmt=v=>String(Math.floor(v/60)).padStart(2,'0')+':'+String(Math.floor(v%60)).padStart(2,'0')
+function render(a){
+ if(!a.phase)return
+ $('live').textContent=a.wall===undefined?'● MONITOR ONLINE':'● SYNTHETIC REHEARSAL'
+ if(a.dvr){
+   $('dvr').hidden=false
+   $('dvr').textContent=(a.dvr.exact_mode?'Exact DVR · ':'DVR · ')+a.dvr.message+' · '+a.dvr.retrieved+' parts recovered · '+a.dvr.cues+' ad cues. '
+   if(a.dvr.pending!=null){
+     $('dvr').style.color='#ffd594'
+     $('dvr').textContent+=(a.dvr.guard?'Review before RELEASE ':'Watch upcoming cue ')+a.dvr.pending+'. '
+   }
+   if(a.native_output){
+     const player=a.native_output
+     $('dvr').textContent+='SDL · '+(player.muted?'MUTED':'Audio on')+' · M toggles sound in player · '+player.phase+' · '+player.seconds.toFixed(1)+' s decoded · '+player.frames+' video frames · '+player.underruns+' audio underruns. You can close this tab.'
+   }
+   if(a.programme){
+     $('dvr').textContent+='Automatic output · '+(a.programme.error|| (a.programme.phase))+'. '
+   }
+   const link=document.createElement('a');link.href=a.programme?'/programme':'/dvr';link.target='_blank';link.rel='noopener';link.style.color='#74ded1';link.textContent=a.programme?'Open programme ↗':'Open off-air preview ↗';if(!a.programme?.armed&&(a.programme||!a.dvr.exact_mode))$('dvr').append(link)
+ }
+ if(a.peer!==undefined){
+   $('live').textContent=(a.local?'FEED ONLINE':'FEED OFFLINE')+'   /   '+(!a.peer?'PEER OFFLINE':a.aligned?'PEER MATCHED':'PAIRING')
+   $('live').style.color=a.local&&a.peer&&a.aligned?'#74ded1':'#ffd594'
+   if(a.matched_peers){
+     $('live').textContent=(a.local?'FEED ONLINE':'FEED OFFLINE')+'   /   PEERS '+a.matched_peers.length+'/2  '+a.matched_peers.join(' ')
+     if(a.matched_peers.length<2)$('live').style.color='#ffd594'
+   }
+   $('repairLabel').textContent='Peer repairs'
+ }
+ const output=a.native_output, ahead=output?.remaining??a.reserve
+ $('target').textContent=fmt(a.target)
+ $('clockLabel').textContent=output?'Estimated playback left':'Continuous media ahead'
+ $('phase').textContent=a.phase;$('clock').textContent=fmt(ahead)
+ $('sent').textContent=fmt(a.sent);$('repair').textContent=a.mirror;$('mib').textContent=a.mib+' MiB'
+ const gap=a.issue.startsWith('Check segment'),end=a.phase==='Sent to player',hold=a.phase==='Hold'
+ const risk=!end&&(hold||a.issue||a.sent>0&&ahead<60)
+ $('clock').style.color=risk?'#ffd594':'#74ded1'
+ $('message').className=risk?'bad':''
+ $('message').textContent=end?'Check the final words at the hall before clearing output.':hold?'HOLD • No more continuous media. Cue the backup or approved slide now. '+a.issue:a.issue?a.issue+' • Check backup position now.':a.phase==='Ready for cue'&&a.native_output?'Starting SDL automatically.':a.phase==='Ready for cue'?'Confirm the opening and both outputs. Type GO in the terminal when authorised.':a.phase==='Waiting for full feed'?'Wait for a complete programme and an explicit end marker.':a.phase==='Filling'?'Waiting for '+fmt(a.target)+' of continuous media before the first cue.':risk?'Reserve under one minute. Prepare the backup now.':'Media is flowing. Match the backup to the last spoken phrase.'
+ if(a.programme){
+   const p=a.programme;
+   $('message').textContent=p.error|| (p.phase==='hold'?'Output on hold. Check the programme window.':p.phase==='dvr'?'YouTube DVR is playing.':p.gap?'Programme boundary reached. Checking DVR.':a.phase==='Hold'?'Reserve empty. Waiting for reconnection or history.':!p.armed?'Open the programme display once and arm it.':a.issue||(p.phase==='buffer'?'Playing from the local reserve.':'Programme armed. Playback starts automatically when the reserve is ready.'));
+ }
+ if(output&&!end){
+   const paused=output.paused
+   if(paused||a.sent>0){
+     $('phase').textContent=paused?'Paused':hold?'Playing reserve':a.dvr?.gap!=null?'Repairing gap':'Playing'
+     $('message').textContent=paused
+       ?'Waiting for verified media. Playback will resume automatically in order if recovery succeeds.'
+       :hold?'Playing the last queued audio. Playback will pause at the gap unless more media arrives.'
+       :a.dvr?.gap!=null?'Recovering missing segments. Playback continues from the reserve.'
+       :ahead<60?'Under one minute left. Check backup availability.'
+       :'Playback continues. The countdown includes media already queued in the player.'
+     if(a.issue)$('message').textContent+=' '+a.issue
+     if(paused)$('clock').style.color='#ff997e'
+   }
+ }
+ const ctx=$('bar').getContext('2d'),size=Math.max(a.last-a.first+1,1),x=n=>1800*(n-a.first)/size
+ ctx.clearRect(0,0,1800,114)
+ function span(lo,hi,c){ctx.fillStyle=c;ctx.fillRect(x(lo),21,Math.max(0,x(hi)-x(lo)),72)}
+ span(a.first,a.last+1,'#455b77');span(a.first,a.next,'#8ca9dc')
+ for(const [lo,hi] of a.ranges)span(lo,hi+1,'#ffd594')
+ span(a.next,a.boundary,'#74ded1')
+ ctx.fillStyle='#102239';for(let i=1;i<90;i++)ctx.fillRect(20*i,20,2,74)
+ if(gap){ctx.fillStyle='#ff997e';ctx.fillRect(Math.max(0,x(a.boundary)-4),9,9,95)}
+ ctx.fillStyle='#fff';ctx.fillRect(x(a.next)-1,2,3,109)
+ $('start').textContent='First '+a.first;$('next').textContent='Next '+a.next;$('last').textContent='Latest '+a.last
+}
+async function poll(){try{const response=await fetch('/status',{cache:'no-store',signal:AbortSignal.timeout(3000)});if(!response.ok)throw Error();render(await response.json())}catch{
+ $('live').textContent='MONITOR OFFLINE';$('phase').textContent='Check receiver';$('clock').textContent='—:—';$('message').className='bad';$('message').textContent='No current data. Do not rely on previous readings.';$('bar').getContext('2d').clearRect(0,0,1800,114)
+}finally{setTimeout(poll,500)}}poll()
+</script></body></html>
