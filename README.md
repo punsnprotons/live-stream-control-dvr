@@ -1,6 +1,6 @@
 # Live Stream Control Centre
 
-Play an authorised YouTube Live broadcast with a **5–30 minute delay**. Paste the link once on laptop A. Three laptops receive the stream independently, share missing video over Ethernet and play locally without a browser.
+Play an authorised YouTube Live broadcast with a **5–30 minute delay**. Paste the link once on laptop A. Two paired laptops receive the stream independently, share missing video over Ethernet and play locally without a browser.
 
 Built on Malik’s original Rust controller for Streamlink and mpv. The desktop app adds automatic discovery, one-time pairing and recovery from compatible YouTube replay history.
 
@@ -12,58 +12,57 @@ The Mac and Windows apps are **rehearsal builds**. This repository contains sour
 
 | Mode | Platform | How to start |
 | --- | --- | --- |
-| Desktop app | Apple silicon Mac with macOS 14+ or Windows x64 | [Open the packaged app](desktop/README.md#first-use) on three laptops |
+| Desktop app | Apple silicon Mac with macOS 14+ or Windows x64 | [Open the packaged app](desktop/README.md#first-use) on two laptops |
 | Linux controller | Ubuntu with Streamlink and mpv | [Start the local dashboard](#quick-start-ubuntu) on one laptop with a five-minute default buffer |
 | Command-line receivers | Python 3.12 and native player dependencies | [Set up SSH tunnels](continuity/THREE-PATHS.md#operator-checks) and [run a muted rehearsal](#start-a-muted-rehearsal) |
 
 ### Pair once and start from A
 
-1. **Connect** each laptop to a different internet connection. Plug all three into one private Ethernet switch with three cables. Keep them powered and awake.
-2. **Pair** the apps. Choose **Host on A** on one laptop and **Join as backup** on the other two. If the group codes match on all three screens, click **Trust these laptops** on each. The apps remember the group.
-3. **Start** when A shows **3 connected**. Paste the link on A, choose 720p or 1080p and set the delay. Click **Start playback**. Each player waits for its own buffer to fill and its peers to match.
-4. **Check the hall output**. A starts with sound through its selected system output. B and C start muted. Choose **Hall window**, move it to the extended HDMI display and press **F** for fullscreen. Press **M** to toggle local sound.
+1. **Connect** A and B to different Wi-Fi routers. Join the laptops by private Ethernet, directly or through a switch. Check both have addresses on the same wired IPv4 subnet.
+2. **Pair** with **Host on A** and **Join as backup** on B. Check the code on both screens and choose **Trust 2 laptops** on each. For an existing three-device group, use **Forget group** on each laptop before pairing again.
+3. **Enable venue Wi-Fi** on each laptop if wanted. Test and save the network in system settings, reconnect to the separate routers, then [choose the adapter and saved name in the app](desktop/README.md#automatic-wi-fi-backup). Repeat after relaunching.
+4. **Start** when A shows **2 connected**. Paste the link on A, choose 720p or 1080p, set the delay and click **Start playback**. Each player waits for its own reserve and matching video.
+5. **Check the output**. A starts with sound. B starts muted. Move each **Hall window** to the extended HDMI display and press **F**. Only send A to the hall.
 
-For a silent rehearsal, click **Sound on** on A **before** starting and confirm that all three will start muted. Keep each app running. Closing a receiver discards its buffer.
+For a silent rehearsal click **Sound on** on A **before** starting and check that all players will start muted. **M** toggles local sound. Closing a receiver discards its buffer.
 
 <p align="center">
-  <img src="docs/desktop-setup.png" width="700" alt="Primary laptop showing three connected players, a blank YouTube link field, 30-minute delay, 1080p and sound on">
+  <img src="docs/desktop-setup.png" width="700" alt="Primary laptop showing two connected players, a blank YouTube link field, 30-minute delay, 1080p and sound on">
 </p>
 
-## Three laptops, one hall output
+## Two laptops, one hall output
 
 ```mermaid
 flowchart LR
     Y[YouTube Live] -->|5G router 1| A[Laptop A]
     Y -->|5G router 2| B[Laptop B]
-    Y -->|Venue Wi-Fi| C[Laptop C]
-    A <--> S[Private Ethernet switch]
-    B <--> S
-    C <--> S
+    W[Venue Wi-Fi] -.->|Optional fallback| A
+    W -.->|Optional fallback| B
+    A <-->|Private Ethernet| B
     A -->|Primary| V[Video switcher and audio mixer]
     B -->|Backup| V
-    C -->|Backup| V
     V -->|One selected source| H[Hall screens and speakers]
 ```
 
-**The app recovers missing video automatically when a matching copy exists. AV switches the physical hall output manually.** The Ethernet switch lets the laptops share data. The video switcher and sound mixer select what the audience sees and hears.
+**The app recovers missing video automatically when a matching copy exists. AV switches the physical hall output manually.** The Ethernet link lets the laptops share data. The video switcher and sound mixer select what the audience sees and hears.
 
 | What happens | What to do |
 | --- | --- |
-| One network drops | Stay on the current laptop while playback is healthy. The receiver can use saved video and matching copies from its peers. |
+| One network drops | Stay on the current laptop while playback is healthy. The receiver can use saved video and matching copies from the other laptop. An armed receiver requests the saved venue network if its direct feed fails. |
 | All three connections drop | Watch the remaining buffer and prepare offline content. A full 30-minute buffer gives up to 30 minutes of playback across the group. |
 | The buffer runs out | Playback pauses at the gap. Show the holding slide or approved offline video. Keep the receivers running. |
 | Internet returns | The app checks YouTube DVR for matching footage and can resume in order without manual rewind. Verify the next words before returning from offline content. |
 | The active laptop fails | Check the backup and switch video and sound together using the procedure below. |
 
-### Switch from A to B or C
+### Switch from A to B
 
-Before the event, connect each laptop to its own labelled HDMI input and audio channel. Disable duplicate HDMI sound if using a separate mixer. Rehearse both backups and the offline player.
+Before the event, connect each laptop to its own labelled HDMI input and audio channel. Disable duplicate HDMI sound if using a separate mixer. Rehearse the backup and the offline player.
 
 1. Keep B’s channel closed to the room. Click **Unmute** on B if needed. Allow about two seconds for queued audio. Preview B and check the next words on headphones.
-2. If the timing matches, mute A on the mixer, select HDMI B and open only B’s audio channel. Repeat with C if B is unavailable.
-3. If neither backup matches, use the offline source. **Do not press Stop on A to switch laptops.** Stop ends the group session on connected peers.
+2. If the timing matches, mute A on the mixer, select HDMI B and open only B’s audio channel.
+3. If B is unavailable or out of sync, use the offline source. **Do not press Stop on A to switch laptops.** Stop ends the group session on connected peers.
 
-The players can start at slightly different times. A seamless hardware handover is not guaranteed. A longer buffer also delays the programme by roughly the same amount. Test the actual link for replay access and the opening cue. Ads may appear. Footage missing from all three receivers and YouTube history cannot be recovered.
+The players can start at slightly different times. A seamless hardware handover is not guaranteed. A longer buffer also delays the programme by roughly the same amount. Test the actual link for replay access and the opening cue. Ads may appear. Footage missing from both receivers and YouTube history cannot be recovered.
 
 ## Start a muted rehearsal
 
@@ -90,7 +89,9 @@ Use `--buffer-minutes 15`, `22`, or another whole number from 5 to 30. The defau
 
 ## What the live tests showed
 
-These were muted 1080p tests on **one Mac** with three software receivers, prefilled buffers and an independent CNA YouTube Live reference.
+**Two-laptop desktop** · On one Mac with simulated input loss, both muted players continued through 85 seconds offline. With 325 seconds offline and a five-minute starting reserve, both paused and recovered automatically. All 19,000 decoded blocks in these final two tests matched the reference. Earlier attempts passed the audio check but failed a separate segment check. [Results, limits and the on-site test checklist](docs/TWO-LAPTOP-TESTS.md). Venue Wi-Fi is a standby path. Both players can end up sharing it. An upstream failure can affect every connection.
+
+**Earlier three-receiver trials** · These were muted 1080p tests on **one Mac** with three software receivers, prefilled buffers and an independent CNA YouTube Live reference.
 
 **Inside the buffer.** With a 30-minute reserve and a 29-minute outage, all 36,000 audio blocks matched in order with no recorded audio underrun. One progress report exceeded the timing limit. [29-minute test details](continuity/EXACT.md#muted-rehearsal-on-one-mac)
 
@@ -104,7 +105,7 @@ These were muted 1080p tests on **one Mac** with three software receivers, prefi
 
 **88,200 consecutive 100 ms audio blocks matched the reference in order** across the three individual tests. The 15-minute run exceeded the timing limit twice. Earlier parallel runs stalled and two reference captures were incomplete. [Test method and limitations](continuity/EXACT.md#muted-tests-beyond-the-reserve)
 
-The comparison covers decoded audio before muting. Rehearse with the event link, three physical laptops, real routers, the AV switcher and the venue sound system before use.
+The comparison covers decoded audio before muting. Rehearse with the event link, the actual laptops, real routers, the AV switcher and the venue sound system before use.
 
 ## Linux controller guide
 
@@ -206,6 +207,6 @@ Keep an independently tested fallback receiver. Do not use this solution for saf
 
 ## Credits and use
 
-Malik created the original Live Stream Control Centre, including the Rust controller, Streamlink and mpv integration, operator dashboard and diagnostics. This edition adds the desktop app, three-receiver playback, automatic DVR recovery and outage tests.
+Malik created the original Live Stream Control Centre, including the Rust controller, Streamlink and mpv integration, operator dashboard and diagnostics. This edition adds the desktop app, two- and three-receiver playback, automatic DVR recovery and outage tests.
 
 The source is published with permission. No open-source licence is granted by this repository. Contact the respective authors for permission to reuse or redistribute their work. Third-party dependencies retain their own licences.

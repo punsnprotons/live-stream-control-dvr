@@ -1,0 +1,67 @@
+{
+  "prefilled": true,
+  "video": "-PWMxjBgr0k",
+  "muted": true,
+  "simulated_networks": true,
+  "seconds": 585,
+  "requests": [
+    [
+      "A",
+      58.26
+    ],
+    [
+      "B",
+      108.31
+    ],
+    [
+      "B",
+      167.71
+    ],
+    [
+      "A",
+      168.02
+    ],
+    [
+      "B",
+      213.11
+    ],
+    [
+      "A",
+      213.37
+    ]
+  ],
+  "receivers": {
+    "A": {
+      "blocks": 5850,
+      "mismatches": 0,
+      "reference_segments": 119,
+      "offered_segments": 119,
+      "mismatch_indexes": [],
+      "segments_match": true,
+      "blocked": 102,
+      "peer_repairs": 2,
+      "dvr_repairs": 11,
+      "muted": true,
+      "underruns": 0,
+      "video_frames": 17627,
+      "max_interval": 0.2587,
+      "timing_flags": 0
+    },
+    "B": {
+      "blocks": 5850,
+      "mismatches": 0,
+      "reference_segments": 119,
+      "offered_segments": 119,
+      "mismatch_indexes": [],
+      "segments_match": true,
+      "blocked": 102,
+      "peer_repairs": 2,
+      "dvr_repairs": 11,
+      "muted": true,
+      "underruns": 0,
+      "video_frames": 17577,
+      "max_interval": 0.1894,
+      "timing_flags": 0
+    }
+  }
+}

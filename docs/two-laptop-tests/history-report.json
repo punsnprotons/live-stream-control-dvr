@@ -1,0 +1,49 @@
+{
+  "mode": "accelerated overlapping live DVR windows, one Mac, no audio device",
+  "segments": 714,
+  "blocks": 35700,
+  "cases": [
+    {
+      "reserve_minutes": 30,
+      "missing_minutes": 29,
+      "repaired": 348,
+      "pcm_mismatches": 0
+    },
+    {
+      "reserve_minutes": 22,
+      "missing_minutes": 25,
+      "repaired": 300,
+      "pcm_mismatches": 0
+    },
+    {
+      "reserve_minutes": 15,
+      "missing_minutes": 17,
+      "repaired": 204,
+      "pcm_mismatches": 0
+    },
+    {
+      "reserve_minutes": 15,
+      "missing_minutes": 35,
+      "repaired": 420,
+      "pcm_mismatches": 0
+    },
+    {
+      "reserve_minutes": 30,
+      "missing_minutes": 5,
+      "repaired": 60,
+      "pcm_mismatches": 0
+    },
+    {
+      "reserve_minutes": 30,
+      "missing_minutes": 10,
+      "repaired": 120,
+      "pcm_mismatches": 0
+    },
+    {
+      "reserve_minutes": 30,
+      "missing_minutes": 20,
+      "repaired": 240,
+      "pcm_mismatches": 0
+    }
+  ]
+}

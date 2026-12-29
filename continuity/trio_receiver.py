@@ -71,7 +71,7 @@ class Trio(Pair):
         state=super().status()
         n=len(self.online & self.matched)
         state['matched_peers']=sorted(self.online & self.matched)
-        if n==1 and not state['issue']:state['issue']='Only one of two peers matched'
+        if n==1 and len(getattr(self.peer,'peers',('B','C')))==2 and not state['issue']:state['issue']='Only one of two peers matched'
         return state
 
     def run(self,*args,**kwargs):

@@ -104,7 +104,8 @@ class Mesh:
         self.settings = self.root/'group.json'
         if self.settings.exists():
             record = json.loads(self.settings.read_text())
-            if set(record)==set('ABC') and self.me in record.values() and len(set(record.values()))==3:
+            if (set(record) in (set('AB'),set('ABC')) and self.me in record.values()
+                    and len(set(record.values()))==len(record)):
                 self.roster = group(record.values(),record['A'])
                 self.hosting = record['A']==self.me
         self.tcp = socket.socket()
@@ -173,7 +174,7 @@ class Mesh:
             hosts = [k for k,v in self.directory.items() if v[3]]
             if self.hosting:
                 hosts.append(self.me)
-            if len(hosts)==1 and len(self.directory)==2:
+            if len(hosts)==1 and len(self.directory) in (1,2):
                 return group([self.me,*self.directory],hosts[0])
             return {}
 

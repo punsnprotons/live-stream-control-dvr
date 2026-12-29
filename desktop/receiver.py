@@ -13,6 +13,7 @@ from dvr_receiver import DvrTrio
 from link_pair import identity, video_key
 from mesh import Mesh, encode
 from native_output import NativeOutput
+from venue import VenueFallback
 from trio_receiver import Partners
 
 
@@ -45,6 +46,8 @@ class Room:
     def __init__(self, root, ip, prefix, **network):
         self.lock=threading.RLock()
         self.peers={}
+        self.venue=None
+        self.fallback=None
         self.monitor=None
         self.start_silent=False
         self.node=self.config=self.job=None
@@ -91,7 +94,7 @@ class Room:
                 if not roster:
                     self.peers={}
                     continue
-                roles=[r for r in 'ABC' if r!=self.mesh.role]
+                roles=[r for r in roster if r!=self.mesh.role]
                 peers={r:v for r,v in zip(roles,pool.map(self.status_of,roles)) if v}
                 with self.lock:
                     if self.closed.is_set() or roster!=self.mesh.roster:
@@ -109,8 +112,8 @@ class Room:
 
     def start(self, link, minutes=30, quality='1080p', *, silent=False):
         with self.lock:
-            if self.mesh.role!='A' or len(self.peers)!=2:
-                raise ValueError('Wait for both trusted backups to connect.')
+            if self.mesh.role!='A' or set(self.peers)!=set(self.mesh.roster)-{'A'}:
+                raise ValueError('Wait for every paired backup to connect.')
             if self.job or any(p['running'] for p in self.peers.values()):
                 raise ValueError('End the previous playback on all laptops first.')
             try:
@@ -129,6 +132,9 @@ class Room:
         self.notice='Waiting for live video'
         self.state={}
         cancel=self.job=threading.Event()
+        self.fallback=VenueFallback(*self.venue) if self.venue else None
+        if self.fallback:
+            threading.Thread(target=self.fallback.watch,args=(self,cancel),daemon=True).start()
         self.current=config['session']
         self.ignored=None
         self.finished=None
@@ -155,7 +161,7 @@ class Room:
             role=self.mesh.role
             if role=='A':
                 config['first']=listing.parts[0].number
-            partners=Partners({r:Partner(self.mesh,r,config['session']) for r in 'ABC' if r!=role})
+            partners=Partners({r:Partner(self.mesh,r,config['session']) for r in self.mesh.roster if r!=role})
             node=DvrTrio(source,config['first'],identity(url,quality)+config['session'],
                          partners,target=config['target'],period=1)
             node.exact_dvr=True
@@ -184,6 +190,7 @@ class Room:
         except Exception as exc:
             reason='Receiver stopped ('+type(exc).__name__+'). Check peers and input.'
         finally:
+            cancel.set()
             if output:
                 if self.monitor:
                     self.monitor.data[3]=1

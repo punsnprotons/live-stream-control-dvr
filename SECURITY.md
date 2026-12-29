@@ -10,4 +10,6 @@ Report security issues privately to the repository owner rather than posting sen
 
 ## Desktop receiver
 
-The desktop uses UDP discovery and mutually authenticated TLS on port 48542 on a dedicated wired network. Its discovery listener checks the selected subnet. Compare the group code on all three laptops before first approval. Keep the local device identity private and forget the group on remaining laptops when replacing a device. The desktop operates independently of the command-line SSH and loopback setup.
+The desktop uses UDP discovery and mutually authenticated TLS on port 48542 on a dedicated wired network. Its discovery listener checks the selected subnet. Compare the group code on every paired laptop before first approval. Keep the local device identity private and forget the group on remaining laptops when replacing a device. The desktop operates independently of the command-line SSH and loopback setup.
+
+The optional venue fallback asks macOS or Windows to join a previously tested Wi-Fi network. Only enter a trusted saved network name on each laptop. The app keeps this value in memory and does not send it to peers. Check venue login requirements and confirm Wi-Fi access locally before the event.

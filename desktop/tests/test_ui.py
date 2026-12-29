@@ -146,3 +146,25 @@ class DesktopTests(unittest.TestCase):
         self.assertFalse(w.link.isVisible())
         self.assertFalse(w.start.isVisible())
         self.assertEqual(w.title.text(),'Waiting for the host')
+
+    def test_wifi_backup_is_local_and_optional(self):
+        from unittest.mock import patch
+        w=Window(None,interfaces=lambda:{})
+        self.addCleanup(w.close)
+        self.assertIsNone(w.savedVenue)
+        if sys.platform=='darwin':
+            for i in range(1,w.wifi.count()):
+                self.assertRegex(w.wifi.itemData(i),r'^en[0-9]+$')
+        w.connections()
+        w.wifi.addItem("Wi-Fi","en0")
+        w.wifi.setCurrentIndex(w.wifi.count()-1)
+        self.assertTrue(w.venue.isEnabled())
+        w.venue.setText('Event hall')
+        with patch('app.command') as validate:
+            w.done.click()
+            validate.assert_called_once_with('Event hall','en0')
+        self.assertEqual(w.savedVenue,('Event hall','en0'))
+        w.connections()
+        w.wifi.setCurrentIndex(0)
+        w.done.click()
+        self.assertIsNone(w.savedVenue)

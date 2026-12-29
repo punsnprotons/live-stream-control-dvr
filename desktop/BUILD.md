@@ -29,9 +29,9 @@ res="$out/Live Stream Control.app/Contents/Resources"
 LSC_MEDIA="$res/media" "$res/runtime/bin/python3.12" -EsB -m unittest discover -s desktop/tests
 ```
 
-These tests exercise local discovery on test ports, persisted trust after changing ports, refusal of untrusted or stale peers, peer media transfer and GUI states. Use a clean group of three actual laptops to check real UDP broadcast, OS permissions, Ethernet reconnects, AV timing and Windows playback.
+These tests exercise local discovery on test ports, persisted trust after changing ports, refusal of untrusted or stale peers, peer media transfer and GUI states. Use a clean group of two actual laptops to check real UDP broadcast, OS permissions, Ethernet reconnects, AV timing and Windows playback.
 
-## Optional live check with a dummy audio device
+## Legacy three-device check with a dummy audio device
 
 Run only when authorised to receive CNA YouTube Live. This starts three offscreen windows and native players with separate temporary identities on one Mac, uses a five-minute delay and consumes network bandwidth. It verifies all three previews, the primary sound-on default, muted backups, the primary mute toggle and group stop. SDL sends the audio to a dummy device. The test does not verify speakers or HDMI. No system network settings change. The script stores UI screenshots in the supplied directory.
 
@@ -39,3 +39,19 @@ Run only when authorised to receive CNA YouTube Live. This starts three offscree
 check="$PWD/desktop/live_check.py"
 (cd "$res" && runtime/bin/python3.12 -EsB -u "$check" "$work/check")
 ```
+
+## Two-player live checks
+
+From the repository root, set `res` as above and supply an authorised, active 1080p YouTube Live link in `url`. These opt-in tests consume bandwidth and need accessible five-second MPEG-TS segments with matching DVR history. The accelerated check needs about an hour of history and downloads two copies. Use a test broadcast, never an active hall session.
+
+```bash
+py="$res/runtime/bin/python3.12"
+export LSC_MEDIA="$res/media"
+export SSL_CERT_FILE=$("$py" -EsB -c 'import certifi;print(certifi.where())')
+"$py" -EsB desktop/pair_rehearsal.py "$url" "$work/fill.json"
+"$py" -EsB desktop/pair_rehearsal.py "$url" "$work/playing.json" --prefill
+"$py" -EsB desktop/pair_rehearsal.py "$url" "$work/exhaust.json" --exhaust
+"$py" -EsB continuity/tests/duo_history.py "$url" "$work/history.json"
+```
+
+The paired rehearsal runs two native players with mute enabled and dummy audio output. It uses isolated loopback ports and replaces the Wi-Fi join function with a test double. Both ordinary and prefilled trials deny live playlist reads separately, together for 85 seconds, then briefly twice. The exhaust trial preloads five minutes and blocks both inputs for 325 seconds. Expect a pause followed by automatic recovery. Historical tests compare seven overlapping recovered timelines with an uninterrupted reference. See the [evidence and field checklist](../docs/TWO-LAPTOP-TESTS.md).

@@ -28,6 +28,12 @@ class NativeOutput:
         self.video_frames = 0
 
     @property
+    def expected_peers(self):
+        # The rehearsal harness attaches peers after creating the output.
+        peers = getattr(getattr(self.node, 'peer', None), 'peers', None)
+        return 1 if peers is not None and len(peers)==1 else 2
+
+    @property
     def played(self):
         return self.samples / 44100
 
@@ -90,7 +96,7 @@ class NativeOutput:
         if self.proc is None or self.phase == 'prepared':
             if (state['phase'] == 'Ready for cue' and state['reserve'] >= self.node.store.target
                     and state.get('local') and state.get('aligned') and not state.get('issue')
-                    and len(state.get('matched_peers', [])) == 2):
+                    and len(state.get('matched_peers', [])) == self.expected_peers):
                 self.start()
         # Include media already in the pipe but exclude everything beyond the first gap.
         played = self.played

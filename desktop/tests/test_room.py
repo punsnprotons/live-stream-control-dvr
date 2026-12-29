@@ -55,7 +55,7 @@ class Rooms(unittest.TestCase):
 
     def confirm(self):
         self.a.mesh.hosting=True
-        wait_for(lambda:all(r.mesh.proposed() for r in self.rooms))
+        wait_for(lambda:all(len(r.mesh.proposed())==3 for r in self.rooms))
         self.assertEqual(len({comparison(r.mesh.proposed()) for r in self.rooms}),1)
         for r in self.rooms:
             r.mesh.pair(r.mesh.proposed())

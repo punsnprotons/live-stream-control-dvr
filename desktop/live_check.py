@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as home:
             w.show()
         a=windows[0]
         a.host.click()
-        wait_until(lambda:all(w.pair.isEnabled() for w in windows),12)
+        wait_until(lambda:all(w.pair.isEnabled() and len(w.candidate)==3 for w in windows),12)
         assert len(set(w.code.text() for w in windows))==1
         save(a,'pair')
         for w in windows:
