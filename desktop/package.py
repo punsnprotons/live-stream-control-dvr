@@ -52,7 +52,7 @@ def stage(folder,mac):
         dst=folder/'app'/module
         dst.mkdir(exist_ok=True,parents=True)
         for f in (root/module).glob('*.py'):
-            if f.name not in ('package.py','media.py','icons.py','live_check.py','pair_rehearsal.py'):
+            if f.name not in ('package.py','media.py','icons.py','live_check.py','pair_rehearsal.py','late_rehearsal.py'):
                 shutil.copy2(f,dst)
     tools=folder/'media'
     tools.mkdir()
@@ -67,7 +67,7 @@ def macos():
     main.mkdir(parents=True)
     stage(dest/'Resources',True)
     info=dict(CFBundleDisplayName=name,CFBundleName=name,CFBundleIdentifier='org.livestreamcontrol.desktop',
-              CFBundleVersion='4',CFBundleShortVersionString='0.4.0',CFBundleExecutable='LiveStream',
+              CFBundleVersion='5',CFBundleShortVersionString='0.5.0',CFBundleExecutable='LiveStream',
               CFBundlePackageType='APPL',LSMinimumSystemVersion='14.0',NSHighResolutionCapable=True,
               NSLocalNetworkUsageDescription='Discover and connect to the other receivers on your Ethernet switch.')
     if (work/'Control.icns').is_file():

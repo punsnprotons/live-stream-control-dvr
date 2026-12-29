@@ -47,4 +47,4 @@ These checks deliberately drain the reserve before repair. They measure recovere
 - [ ] Rehearse a full disconnection, automatic recovery and the offline holding plan. Check the actual event feed for replay availability, permission, ads and the opening cue.
 - [ ] Preview B privately. Test the HDMI switcher and audio mixer, monitor the next words through the hall speakers and measure the gap or overlap. Keep the approved offline video on a separate player.
 
-[Operator steps](../desktop/README.md) · [Reproducible commands](../desktop/BUILD.md#two-player-live-checks)
+[Operator steps](../desktop/README.md) · [Reproducible commands](../desktop/BUILD.md#live-checks-for-one-to-three-players)

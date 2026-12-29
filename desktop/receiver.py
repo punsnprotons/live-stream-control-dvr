@@ -42,8 +42,24 @@ def valid(config):
             and type(config['first'])==int and 0<=config['first']<2**53)
 
 
+class LocalOnly:
+    """No discovery, device credentials, ports or background peer worker."""
+    role='A'
+    hosting=True
+    ip=None
+    me='local'
+    error=''
+
+    def __init__(self):
+        self.roster={'A':self.me}
+        self.directory={}
+
+    def close(self):
+        pass
+
+
 class Room:
-    def __init__(self, root, ip, prefix, **network):
+    def __init__(self, root, ip=None, prefix=None, **network):
         self.lock=threading.RLock()
         self.peers={}
         self.venue=None
@@ -56,15 +72,18 @@ class Room:
         self.ignored=None
         self.finished=None
         self.closed=threading.Event()
-        self.mesh=Mesh(root,ip,prefix,self.respond,**network)
-        self.worker=threading.Thread(target=self.follow,daemon=True)
-        self.worker.start()
+        self.solo=ip is None
+        self.late=False
+        self.mesh=LocalOnly() if self.solo else Mesh(root,ip,prefix,self.respond,**network)
+        if not self.solo:
+            self.worker=threading.Thread(target=self.follow,daemon=True)
+            self.worker.start()
 
     def respond(self, request):
         with self.lock:
             if request.get('action')=='status':
                 return encode(dict(role=self.mesh.role, config=self.config if self.mesh.role=='A' else None,
-                                   ended=self.finished, phase=self.state.get('phase') or self.notice or 'Online',
+                                   ended=self.finished, late=self.late, phase=self.state.get('phase') or self.notice or 'Online',
                                    reserve=self.state.get('native_output',{}).get('remaining',0),
                                    muted=self.state.get('native_output',{}).get('muted',self.mesh.role!='A' or self.start_silent),
                                    running=self.job is not None))
@@ -112,10 +131,10 @@ class Room:
 
     def start(self, link, minutes=30, quality='1080p', *, silent=False):
         with self.lock:
-            if self.mesh.role!='A' or set(self.peers)!=set(self.mesh.roster)-{'A'}:
-                raise ValueError('Wait for every paired backup to connect.')
-            if self.job or any(p['running'] for p in self.peers.values()):
-                raise ValueError('End the previous playback on all laptops first.')
+            if not self.mesh.role:
+                raise ValueError('Choose single laptop or complete pairing first.')
+            if self.job:
+                raise ValueError('End playback on this laptop first.')
             try:
                 key=video_key(canonical(link))
             except ValueError:
@@ -123,10 +142,11 @@ class Room:
             config=dict(session=secrets.token_hex(16),video=key,quality=quality,target=minutes*60,first=0)
             if not valid(config):
                 raise ValueError('Check the resolution and delay.')
-            self.start_silent=silent
-            self.launch(config)
+            self.start_silent=silent or self.mesh.role!='A'
+            self.launch(config,local_start=True)
 
-    def launch(self,config):
+    def launch(self,config,*,local_start=False):
+        self.late=False
         if self.monitor:
             self.monitor.clear()
         self.notice='Waiting for live video'
@@ -138,9 +158,9 @@ class Room:
         self.current=config['session']
         self.ignored=None
         self.finished=None
-        threading.Thread(target=self.run,args=(config,cancel),daemon=True).start()
+        threading.Thread(target=self.run,args=(config,cancel,local_start),daemon=True).start()
 
-    def run(self,config,cancel):
+    def run(self,config,cancel,local_start):
         output=partners=None
         reason='Playback complete'
         try:
@@ -159,11 +179,19 @@ class Room:
             if cancel.is_set():
                 return
             role=self.mesh.role
-            if role=='A':
+            if local_start:
                 config['first']=listing.parts[0].number
-            partners=Partners({r:Partner(self.mesh,r,config['session']) for r in self.mesh.roster if r!=role})
-            node=DvrTrio(source,config['first'],identity(url,quality)+config['session'],
+            # A late backup cannot depend on A to supply an expired opening.
+            # Keep its own cursor and flag the offset for AV alignment.
+            self.late=config['first']<listing.parts[0].number
+            first=max(config['first'],listing.parts[0].number)
+            share=role=='A' or not local_start
+            partners=Partners({r:Partner(self.mesh,r,config['session'])
+                               for r in self.mesh.roster if share and r!=role})
+            node=DvrTrio(source,first,identity(url,quality)+config['session'],
                          partners,target=config['target'],period=1)
+            node.session_first=config['first']
+            node.independent=True
             node.exact_dvr=True
             node.video_id=config['video']
             node.local(listing)
@@ -190,6 +218,7 @@ class Room:
         except Exception as exc:
             reason='Receiver stopped ('+type(exc).__name__+'). Check peers and input.'
         finally:
+            stopped=cancel.is_set()
             cancel.set()
             if output:
                 if self.monitor:
@@ -201,7 +230,7 @@ class Room:
                 self.ignored=config['session']
                 self.node=self.config=self.job=None
                 self.state={}
-                self.notice='Stopped' if cancel.is_set() else reason
+                self.notice='Stopped' if stopped else reason
 
     def stop(self):
         with self.lock:

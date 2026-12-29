@@ -95,8 +95,9 @@ class NativeOutput:
             self.check()
         if self.proc is None or self.phase == 'prepared':
             if (state['phase'] == 'Ready for cue' and state['reserve'] >= self.node.store.target
-                    and state.get('local') and state.get('aligned') and not state.get('issue')
-                    and len(state.get('matched_peers', [])) == self.expected_peers):
+                    and state.get('local') and not state.get('issue')
+                    and (getattr(self.node,'independent',False) or
+                         (state.get('aligned') and len(state.get('matched_peers', [])) == self.expected_peers))):
                 self.start()
         # Include media already in the pipe but exclude everything beyond the first gap.
         played = self.played

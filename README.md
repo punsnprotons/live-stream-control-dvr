@@ -1,15 +1,14 @@
 # Live Stream Control Centre
 
-Play an authorised YouTube Live broadcast with a **5–30 minute delay**. Paste the link once on laptop A. Two paired laptops receive the stream independently, share missing video over Ethernet and play locally without a browser.
+**Desktop v0.5.0 · One, two or three laptops.** Each player can start by itself, buffer 5–30 minutes and automatically try YouTube DVR when matching footage is available. Use an authorised live link. Playback runs locally without a browser.
 
-**Desktop v0.4.0** · Two active internet connections, one optional venue Wi-Fi backup. The app can recover missing video from the other laptop or YouTube DVR. If the main laptop fails, [AV switches picture and sound to B](#switch-from-a-to-b).
-
-| | Laptop A | Laptop B |
+| Mode | Start | Recovery |
 | --- | --- | --- |
-| Role | Host and hall output | Backup player |
-| Internet | First 5G router | Second 5G router |
-| Sound at startup | On by default | Muted |
-| If the router fails | Request saved venue Wi-Fi if enabled | Request saved venue Wi-Fi if enabled |
+| One laptop | Choose **Play on this laptop only** and paste the link | Local buffer and YouTube DVR |
+| **Two laptops · event plan** | Pair A and B, then paste the link once on A | Each has its own buffer and DVR, plus verified peer copies |
+| Three laptops · optional | Pair A, B and C before starting | Each can also use either verified peer |
+
+**[Two-laptop event checklist](docs/EVENT-PAIR.md)** · One private Ethernet cable, two independent internet paths, no SSH. If A is unavailable before startup, B can select solo mode and enter the link locally. A failure during playback does not stop B. AV switches the hall picture and sound manually.
 
 The two buffers cover the same programme. A 30-minute reserve gives up to **30 minutes of coverage** and delays the screening by roughly 30 minutes.
 
@@ -21,7 +20,7 @@ The Mac and Windows apps are **rehearsal builds**. This repository contains sour
 
 | Mode | Platform | How to start |
 | --- | --- | --- |
-| Desktop app | Apple silicon Mac with macOS 14+ or Windows x64 | [Open the packaged app](desktop/README.md#first-use) on two laptops |
+| Desktop app | Apple silicon Mac with macOS 14+ or Windows x64 | [Open the packaged app](desktop/README.md#first-use) on one to three laptops |
 | Linux controller | Ubuntu with Streamlink and mpv | [Start the local dashboard](#quick-start-ubuntu) on one laptop with a five-minute default buffer |
 | Command-line receivers | Python 3.12 and native player dependencies | [Set up SSH tunnels](continuity/THREE-PATHS.md#operator-checks) and [run a muted rehearsal](#start-a-muted-rehearsal) |
 
@@ -30,7 +29,7 @@ The Mac and Windows apps are **rehearsal builds**. This repository contains sour
 1. **Connect** A and B to different Wi-Fi routers. Join the laptops by private Ethernet, directly or through a switch. Check both have addresses on the same wired IPv4 subnet.
 2. **Pair** with **Host on A** and **Join as backup** on B. Check the code on both screens and choose **Trust 2 laptops** on each. For an existing three-device group, use **Forget group** on each laptop before pairing again.
 3. **Enable venue Wi-Fi** on each laptop if wanted. Test and save the network in system settings, reconnect to the separate routers, then [choose the adapter and saved name in the app](desktop/README.md#automatic-wi-fi-backup). Repeat after relaunching.
-4. **Start** when A shows **2 connected**. Paste the link on A, choose 720p or 1080p, set the delay and click **Start playback**. Each player waits for its own reserve and matching video.
+4. **Start** when A shows **2 connected**. Paste the link on A, choose 720p or 1080p, set the delay and click **Start playback**. Each player waits for its own healthy feed and full reserve. The other laptop can be offline.
 5. **Check the output**. A starts with sound. B starts muted. Move each **Hall window** to the extended HDMI display and press **F**. Only send A to the hall.
 
 **Venue Wi-Fi is opt-in on each laptop.** After the stream starts, the app requests the saved network after about 12 seconds of detected input failure. A frozen playlist takes longer to trigger a request. The app retries after 45 seconds if the feed stays unhealthy. Both laptops could end up sharing the venue network. Check the actual connection and restore separate routers manually.
@@ -77,7 +76,7 @@ The players can start at slightly different times. A seamless hardware handover 
 
 ## Start a muted rehearsal
 
-**Two-laptop desktop** · On A, click **Sound on** before starting. Confirm that both laptops will start muted. For the fault injection tests, see [Two-player live checks](desktop/BUILD.md#two-player-live-checks).
+**Two-laptop desktop** · On A, click **Sound on** before starting. Confirm that both laptops will start muted. For the fault injection tests, see [Live checks for one to three players](desktop/BUILD.md#live-checks-for-one-to-three-players).
 
 ### Three-receiver command-line setup
 
@@ -104,7 +103,9 @@ Use `--buffer-minutes 15`, `22`, or another whole number from 5 to 30. The defau
 
 ## What the live tests showed
 
-### Two-laptop desktop
+[Independent playback tests for all three modes](docs/INDEPENDENT-TESTS.md) · [Two-laptop event plan](docs/EVENT-PAIR.md)
+
+### Previous two-laptop desktop tests
 
 Two muted players on **one Mac** received a real 1080p CNA YouTube Live broadcast. We simulated the network cuts and Wi-Fi join requests. Both final trials started with five minutes of video saved.
 
@@ -235,6 +236,6 @@ Keep an independently tested fallback receiver. Do not use this solution for saf
 
 ## Credits and use
 
-Malik created the original Live Stream Control Centre, including the Rust controller, Streamlink and mpv integration, operator dashboard and diagnostics. This edition adds the desktop app, two- and three-receiver playback, automatic DVR recovery and outage tests.
+Malik created the original Live Stream Control Centre, including the Rust controller, Streamlink and mpv integration, operator dashboard and diagnostics. This edition adds the desktop app, independent playback on one to three receivers, automatic DVR recovery and outage tests.
 
 The source is published with permission. No open-source licence is granted by this repository. Contact the respective authors for permission to reuse or redistribute their work. Third-party dependencies retain their own licences.

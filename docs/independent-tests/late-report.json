@@ -1,0 +1,24 @@
+{
+  "simulated_host_loss": true,
+  "one_mac": true,
+  "muted": true,
+  "later_start_segments": 4,
+  "backup_peer_repairs": 5,
+  "backup_dvr_repairs": 7,
+  "A": {
+    "blocks": 450,
+    "mismatches": 0,
+    "segments": 11,
+    "segments_match": true,
+    "underruns": 0,
+    "muted": true
+  },
+  "B": {
+    "blocks": 1550,
+    "mismatches": 0,
+    "segments": 33,
+    "segments_match": true,
+    "underruns": 0,
+    "muted": true
+  }
+}

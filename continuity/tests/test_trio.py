@@ -51,3 +51,22 @@ class NetworkTests(unittest.TestCase):
             self.assertEqual(partners.fetch(part(5)),media(5))
             c.fetch.assert_called_once()
         finally:partners.close()
+
+    def test_late_joiner_shares_only_after_matching_on_current_media(self):
+        late=Trio(None,2,'sample',SimpleNamespace(routes={}))
+        late.session_first=0
+        late.independent=True
+        late.local(list_of(2,5))
+        late.accept(part(2),media(2),False)
+        self.a.sync({'B':late.inventory()})
+        self.assertFalse(self.a.connected)
+        late.accept(part(3),media(3),False)
+        late.accept(part(4),media(4),False)
+        self.a.sync({'B':late.inventory()})
+        self.assertEqual(self.a.peer.routes[4],['B'])
+        late.sync({'A':self.a.inventory()})
+        self.assertTrue(late.aligned)
+        self.assertEqual(late.store.cursor,2)
+        late.session_first=1
+        self.a.sync({'B':late.inventory()})
+        self.assertTrue(self.a.conflict)

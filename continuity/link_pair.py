@@ -104,6 +104,8 @@ def exchange(port,secret,node):
 
 
 class Pair:
+    # Keep explicit cue / legacy CLI behaviour unless the desktop opts in.
+    independent=False
     def __init__(self,source,first,tag,peer,budget=4096*MiB,period=2,wait_for_end=False,target=1800):
         self.source,self.tag,self.peer,self.period=source,tag,peer,period
         self.store=Reserve(first,budget=budget,target=target)
@@ -252,8 +254,8 @@ class Pair:
             a['phase']='Waiting for full feed'
         issue=self.conflict or a['issue']
         if not issue and not self.available:issue='Local feed offline'
-        if not issue and not self.connected:issue='Peer unavailable'
-        if not issue and not self.aligned:issue='Waiting for two matching segments'
+        if not self.independent and not issue and not self.connected:issue='Peer unavailable'
+        if not self.independent and not issue and not self.aligned:issue='Waiting for two matching segments'
         return dict(a,issue=issue,mirror=len(self.repaired),peer=self.connected,aligned=self.aligned,
                     local=self.available,native=len(self.native),source_errors=self.errors)
 
@@ -308,7 +310,7 @@ class Pair:
                     self.last_state=self.status()
                     notify(self.last_state)
                     raise ValueError(self.conflict)
-                if not writing and not s.complete and (s.started or cue.is_set() and self.aligned and self.end_gate()):
+                if not writing and not s.complete and (s.started or cue.is_set() and (self.independent or self.aligned) and self.end_gate()):
                     body=self.release()
                     if body is not None:writing=sink.submit(writer,body)
                 self.schedule(pool,now)

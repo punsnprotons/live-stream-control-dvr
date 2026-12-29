@@ -85,13 +85,14 @@ def audit(url,dest):
         data=list(ordered([largest.get(p.number,p) for p in parts]))
     assert len(expected)>35000 and len(data)==len(refhash)
     assert [hashlib.sha256(m.body).digest() for m in data]==refhash
-    report=dict(mode='accelerated overlapping live DVR windows, one Mac, no audio device',segments=len(data),blocks=len(expected),cases=[])
+    report=dict(mode='accelerated solo overlapping live DVR windows, one Mac, no audio device',segments=len(data),blocks=len(expected),cases=[])
     for reserve,minutes in cases:
         cut=head-minutes*12
         begin=cut-reserve*12
-        peer=Partners({'B':None})
+        peer=Partners({})
         n=DvrTrio(origin,begin,'audit',peer,target=reserve*60)
         n.exact_dvr=True
+        n.independent=True
         n.local(Playlist([plan[i] for i in range(begin,cut)],False,''))
         for i in range(begin,cut):n.accept(plan[i],data[i-first],False)
         assert n.store.ready()==(reserve*60,cut)

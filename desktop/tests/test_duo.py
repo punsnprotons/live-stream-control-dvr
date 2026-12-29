@@ -34,15 +34,20 @@ class DuoTests(unittest.TestCase):
                         a.start('https://youtu.be/abcdefghijk',silent=True)
                         self.assertTrue(a.start_silent)
                         launch.assert_called_once()
-                    with self.assertRaises(ValueError):b.start('https://youtu.be/abcdefghijk')
+                    with patch.object(b,'launch') as begin:
+                        b.start('https://youtu.be/abcdefghijk')
+                        begin.assert_called_once()
+                        self.assertTrue(b.start_silent)
                     b.close()
                     wait_for(lambda:not a.peers)
                     self.assertEqual(set(a.mesh.roster),set('AB'))
-                    with self.assertRaises(ValueError):a.start('https://youtu.be/abcdefghijk')
+                    with patch.object(a,'launch') as begin:
+                        a.start('https://youtu.be/abcdefghijk',silent=True)
+                        begin.assert_called_once()
                 finally:
                     for r in rooms:r.close()
 
-    def test_full_reserve_and_a_matching_peer_required(self):
+    def test_legacy_cli_requires_full_reserve_and_matching_peer(self):
         node=SimpleNamespace(peer=SimpleNamespace(peers={'B':None}),store=SimpleNamespace(target=300,sent=0))
         output=NativeOutput(node,threading.Event(),muted=True)
         state=dict(phase='Ready for cue',reserve=300,matched_peers=['B'],aligned=True,local=True,issue='')

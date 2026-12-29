@@ -5,6 +5,7 @@ import datetime as dt
 import hashlib
 import ipaddress
 import json
+import os
 from pathlib import Path
 import socket
 import ssl
@@ -112,6 +113,10 @@ class Mesh:
         self.rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
+            # Switching back from solo can leave connected sockets in TIME_WAIT.
+            # Windows SO_REUSEADDR would allow sharing an active listener.
+            if os.name!='nt':
+                self.tcp.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
             self.tcp.bind((ip,port))
             self.tcp.listen(12)
             self.tcp.settimeout(.4)

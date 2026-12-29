@@ -40,7 +40,7 @@ check="$PWD/desktop/live_check.py"
 (cd "$res" && runtime/bin/python3.12 -EsB -u "$check" "$work/check")
 ```
 
-## Two-player live checks
+## Live checks for one to three players
 
 From the repository root, set `res` as above and supply an authorised, active 1080p YouTube Live link in `url`. These opt-in tests consume bandwidth and need accessible five-second MPEG-TS segments with matching DVR history. The accelerated check needs about an hour of history and downloads two copies. Use a test broadcast, never an active hall session.
 
@@ -48,10 +48,24 @@ From the repository root, set `res` as above and supply an authorised, active 10
 py="$res/runtime/bin/python3.12"
 export LSC_MEDIA="$res/media"
 export SSL_CERT_FILE=$("$py" -EsB -c 'import certifi;print(certifi.where())')
-"$py" -EsB desktop/pair_rehearsal.py "$url" "$work/fill.json"
-"$py" -EsB desktop/pair_rehearsal.py "$url" "$work/playing.json" --prefill
-"$py" -EsB desktop/pair_rehearsal.py "$url" "$work/exhaust.json" --exhaust
+"$py" -EsB desktop/pair_rehearsal.py "$url" "$work/solo.json" --count 1 --exhaust
+"$py" -EsB desktop/pair_rehearsal.py "$url" "$work/pair.json" --count 2 --prefill
+"$py" -EsB desktop/pair_rehearsal.py "$url" "$work/pair-exhaust.json" --count 2 --exhaust
+"$py" -EsB desktop/pair_rehearsal.py "$url" "$work/three.json" --count 3 --prefill
+"$py" -EsB desktop/late_rehearsal.py "$url" "$work/late.json"
 "$py" -EsB continuity/tests/duo_history.py "$url" "$work/history.json"
 ```
 
-The paired rehearsal runs two native players with mute enabled and dummy audio output. It uses isolated loopback ports and replaces the Wi-Fi join function with a test double. Both ordinary and prefilled trials deny live playlist reads separately, together for 85 seconds, then briefly twice. The exhaust trial preloads five minutes and blocks both inputs for 325 seconds. Expect a pause followed by automatic recovery. Historical tests compare seven overlapping recovered timelines with an uninterrupted reference. See the [evidence and field checklist](../docs/TWO-LAPTOP-TESTS.md).
+The live rehearsal runs one to three native players with mute enabled and dummy audio output. It uses isolated loopback ports and replaces the Wi-Fi join function with a test double. After the initial link announcement the harness blocks peer requests until every receiver has emitted decoded audio. With --prefill it denies live playlist reads separately, together for 85 seconds, then briefly twice. The exhaust trial preloads five minutes and blocks all inputs for 325 seconds. Expect a pause followed by automatic recovery. The late rehearsal delays the backup, removes the host without a normal stop announcement, then drops the backup input. Historical tests compare seven overlapping recovered timelines with an uninterrupted reference. See the [independent playback results](../docs/INDEPENDENT-TESTS.md).
+
+## Ubuntu source rehearsal
+
+The Rust dashboard remains a separate Linux controller. To try the desktop player on a graphical Ubuntu machine with Python 3.12, FFmpeg and ffprobe installed, use a fresh virtual environment from the project root.
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r desktop/requirements.txt
+.venv/bin/python desktop/app.py
+```
+
+Choose **Play on this laptop only** to use the system internet connection without Ethernet. On Linux, leave routing and failover to the operating system or external router. The app’s optional saved Wi-Fi join command supports macOS and Windows. No Ubuntu desktop runtime or bonded device was available during this rehearsal.

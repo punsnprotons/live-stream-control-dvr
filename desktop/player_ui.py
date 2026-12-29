@@ -128,9 +128,12 @@ class Laptops(QWidget):
     def display(self, role, found, total=2):
         sides=[r for r in 'ABC' if r!=role]
         roles=(sides[0],role,sides[1]) if role else ('','You','')
-        if total==2:
+        if total==1:
+            roles=('','You','')
+        elif total==2:
             roles=(sides[0],role) if role else ('','You')
-        if (roles,found)!=(self.roles,self.found):
+        if (roles,found,total)!=(self.roles,self.found,getattr(self,"total",None)):
+            self.total=total
             self.roles,self.found=roles,found
             self.update()
 
@@ -141,6 +144,7 @@ class Laptops(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         layout=([(0,132,104,.82),(1,276,118,1)] if len(self.roles)==2 else
                 [(0,90,99,.74),(2,322,99,.74),(1,206,118,1)])
+        if self.total==1:layout=[(1,206,118,1)]
         for i,x,y,scale in layout:
             role=self.roles[i]
             enabled=role in self.found or i==1

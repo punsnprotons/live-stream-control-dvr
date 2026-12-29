@@ -8,7 +8,7 @@ class Partners:
     def __init__(self,peers):
         self.peers=peers
         self.routes={}
-        self.pool=cf.ThreadPoolExecutor(max_workers=len(peers))
+        self.pool=cf.ThreadPoolExecutor(max_workers=max(1,len(peers)))
 
     def index(self):
         jobs={k:self.pool.submit(peer.index) for k,peer in self.peers.items()}
@@ -31,8 +31,16 @@ class Partners:
 class Trio(Pair):
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
+        self.session_first=self.store.first
         self.matched=set()
         self.online=set()
+
+    def inventory(self):
+        data=super().inventory()
+        # Session identity is shared. A late receiver can have a newer
+        # local cursor. Only its own verified sequence numbers are offered.
+        data['first']=self.session_first
+        return data
 
     def sync(self,group):
         self.online=set(group)
@@ -40,7 +48,7 @@ class Trio(Pair):
         combined={}
         valid=False
         for name,record in group.items():
-            if record['tag']!=self.tag or record['first']!=self.store.first:
+            if record['tag']!=self.tag or record['first']!=self.session_first:
                 self.conflict='Different peer identity on '+name
                 return
             overlap=0
@@ -71,7 +79,7 @@ class Trio(Pair):
         state=super().status()
         n=len(self.online & self.matched)
         state['matched_peers']=sorted(self.online & self.matched)
-        if n==1 and len(getattr(self.peer,'peers',('B','C')))==2 and not state['issue']:state['issue']='Only one of two peers matched'
+        if not self.independent and n==1 and len(getattr(self.peer,'peers',('B','C')))==2 and not state['issue']:state['issue']='Only one of two peers matched'
         return state
 
     def run(self,*args,**kwargs):

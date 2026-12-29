@@ -1,0 +1,101 @@
+{
+  "blackout_seconds": 85,
+  "prefilled": true,
+  "video": "-PWMxjBgr0k",
+  "muted": true,
+  "simulated_networks": true,
+  "seconds": 585,
+  "requests": [
+    [
+      "A",
+      58.48
+    ],
+    [
+      "B",
+      107.71
+    ],
+    [
+      "B",
+      167.64
+    ],
+    [
+      "A",
+      167.8
+    ],
+    [
+      "C",
+      168.17
+    ],
+    [
+      "B",
+      212.99
+    ],
+    [
+      "A",
+      213.11
+    ],
+    [
+      "C",
+      213.52
+    ]
+  ],
+  "receivers": {
+    "A": {
+      "online_peers_at_start": [
+        0
+      ],
+      "blocks": 5850,
+      "mismatches": 0,
+      "reference_segments": 119,
+      "offered_segments": 120,
+      "mismatch_indexes": [],
+      "segments_match": true,
+      "blocked": 102,
+      "peer_repairs": 3,
+      "dvr_repairs": 11,
+      "muted": true,
+      "underruns": 0,
+      "video_frames": 17795,
+      "max_interval": 0.2336,
+      "timing_flags": 0
+    },
+    "C": {
+      "online_peers_at_start": [
+        0
+      ],
+      "blocks": 5850,
+      "mismatches": 0,
+      "reference_segments": 119,
+      "offered_segments": 119,
+      "mismatch_indexes": [],
+      "segments_match": true,
+      "blocked": 89,
+      "peer_repairs": 1,
+      "dvr_repairs": 11,
+      "muted": true,
+      "underruns": 0,
+      "video_frames": 17574,
+      "max_interval": 0.2051,
+      "timing_flags": 0
+    },
+    "B": {
+      "online_peers_at_start": [
+        0
+      ],
+      "blocks": 5850,
+      "mismatches": 0,
+      "reference_segments": 119,
+      "offered_segments": 119,
+      "mismatch_indexes": [],
+      "segments_match": true,
+      "blocked": 101,
+      "peer_repairs": 3,
+      "dvr_repairs": 11,
+      "muted": true,
+      "underruns": 0,
+      "video_frames": 17675,
+      "max_interval": 0.1532,
+      "timing_flags": 0
+    }
+  }
+}

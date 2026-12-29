@@ -92,6 +92,7 @@ class Window(QWidget):
         self.interfaces=interfaces
         self.factory=factory
         self.room=None
+        self.solo=False
         self.options={}
         self.candidate={}
         self.problem=''
@@ -157,7 +158,8 @@ class Window(QWidget):
         self.adapter.setMaximumWidth(340)
         self.adapter.activated.connect(self.attach)
         self.tip=label('','note',True)
-        details.addWidget(label('Ethernet','small'))
+        self.wiredLabel=label('Ethernet','small')
+        details.addWidget(self.wiredLabel)
         details.addWidget(self.adapter)
         details.addWidget(self.tip)
         self.wifi=Selector()
@@ -275,6 +277,8 @@ class Window(QWidget):
         self.start.setIcon(glyph('play','white'))
         self.start.setIconSize(QSize(20,20))
         form.addWidget(self.start)
+        self.mode=button('Play on this laptop only',self.switch_mode,'plain')
+        form.addWidget(self.mode)
         align.addWidget(self.form,0,Qt.AlignCenter)
         base.addWidget(self.page,1)
         self.monitor=Monitor(self.view,WIDTH,HEIGHT)
@@ -340,15 +344,34 @@ class Window(QWidget):
             self.attach()
         self.sync()
 
+    def switch_mode(self):
+        if self.room:
+            with self.room.lock:
+                if self.room.job:
+                    return
+                if self.room.mesh.role in ('B','C'):
+                    self.silent=True
+                self.room.close()
+            self.room=None
+        self.solo=not self.solo
+        self.host.setChecked(False)
+        self.join.setChecked(True)
+        self.link.clear()
+        self.attach()
+
     def attach(self):
-        ip=self.adapter.currentData()
+        ip=None if self.solo else self.adapter.currentData()
         if self.room and (self.room.mesh.ip==ip or self.room.job):
             return
         if self.room:
             self.room.close()
             self.room=None
         self.problem=''
-        if ip:
+        if self.solo:
+            self.room=Room(self.root)
+            self.room.monitor=self.view
+            self.room.venue=self.savedVenue
+        elif ip:
             try:
                 self.room=self.factory(self.root,ip,self.options[ip][0])
                 self.room.monitor=self.view
@@ -390,6 +413,8 @@ class Window(QWidget):
 
     def halt(self):
         detail='Stop all paired receivers and discard their reserves?' if self.room.mesh.role=='A' else 'Stop this backup and discard its reserve?'
+        if self.solo:
+            detail='Stop this laptop and discard its reserve?'
         if QMessageBox.question(self,'Stop playback',detail)==QMessageBox.Yes:
             self.room.stop()
 
@@ -399,6 +424,10 @@ class Window(QWidget):
         paired=bool(mesh and mesh.roster)
         host=mesh.hosting if mesh else self.host.isChecked()
         active=bool(r and r.job)
+        self.mode.setVisible(not active)
+        self.mode.setText('Connect other laptops' if self.solo else 'Play on this laptop only')
+        self.wiredLabel.setVisible(not self.solo)
+        self.adapter.setVisible(not self.solo)
         self.adapter.setEnabled(not active)
         self.host.setChecked(host)
         self.join.setChecked(not host)
@@ -420,7 +449,7 @@ class Window(QWidget):
         self.code.setVisible(bool(self.candidate))
         self.pair.setVisible(bool(self.candidate))
         self.pair.setEnabled(bool(self.candidate))
-        self.reset.setVisible(paired and not active)
+        self.reset.setVisible(paired and not active and not self.solo)
         peers=r.peers if r else {}
         state=r.state if r else {}
         output=state.get('native_output',{})
@@ -429,7 +458,7 @@ class Window(QWidget):
         muted=output.get('muted',not host or (r.start_silent if active else self.silent))
         for role,(name,status) in zip('ABC',self.rows):
             for widget in (name,status,self.badges[role]):
-                widget.setVisible(role!='C' or total==3)
+                widget.setVisible(role in 'ABC'[:total])
             local=(group.get(role)==mesh.me if group else host and role=='A')
             name.setText(('Primary' if role=='A' else 'Backup')+('  ·  You' if local else ''))
             remote=peers.get(role)
@@ -443,13 +472,15 @@ class Window(QWidget):
             status.setStyleSheet('color:'+('#00765f' if remote or local or group and not paired else '#627489'))
         count=len(mesh.directory) if mesh else 0
         tip='Choose Host on A once. Leave backups on Join as backup.'
-        if not mesh:
+        if self.solo:
+            tip='Automatic DVR recovery is on. Peer sharing is off.'
+        elif not mesh:
             tip=self.problem or ('Select the adapter connected to the switch.' if self.options else
                 'Connect laptops by Ethernet. Keep Wi-Fi on.')
         elif mesh.error or mesh.ip not in self.options:
             tip=mesh.error or 'Ethernet disconnected. Check the cable and keep the receiver running.'
         elif paired:
-            tip='All paired laptops connected.' if len(peers)==needed else 'Waiting for the paired laptops.'
+            tip='All paired laptops connected.' if len(peers)==needed else 'Playback can start without the other laptops.'
         elif group:
             tip='Check that this code matches on every screen, then trust the group on each laptop.'
         elif count not in (1,2):
@@ -462,15 +493,15 @@ class Window(QWidget):
         self.paste.setVisible(not self.link.text())
         self.optionsRow.setVisible(host and paired and not active)
         self.start.setVisible(host and paired and not active)
-        self.start.setEnabled(bool(paired and len(peers)==needed and self.link.text().strip() and not active))
+        self.start.setEnabled(bool(host and paired and self.link.text().strip() and not active))
         self.stop.setVisible(active)
-        self.stop.setToolTip('Stop all receivers' if host else 'Stop this backup')
+        self.stop.setToolTip('Stop this laptop' if self.solo else 'Stop this session' if host else 'Stop this backup')
         self.selectAdapter.setVisible(not r and len(self.options)>1)
         self.page.setVisible(not playing)
         self.monitor.setVisible(playing)
         self.controls.setVisible(active)
         idle=[key for key,peer in peers.items() if playing and not peer.get('running')]
-        self.network.setText('Check laptops' if idle else f'{total} connected' if paired and len(peers)==needed else
+        self.network.setText('Single laptop' if self.solo else 'Check laptops' if idle else f'{total} connected' if paired and len(peers)==needed else
                              f'{len(peers)+1} of {total} connected' if paired else
                              'Ethernet' if not mesh else f'{count} nearby')
         color='#18a365' if not idle and paired and len(peers)==needed else '#d8890a' if paired else '#9a9ca5'
@@ -484,7 +515,7 @@ class Window(QWidget):
             role=next((key for key,value in group.items() if value==mesh.me),None)
         self.art.display(role,set(peers) if paired else set(group),total)
         if not active:
-            self.heading.setText(('  /  '+('Primary A' if host else 'Backup '+role)) if paired else '')
+            self.heading.setText('' if self.solo else ('  /  '+('Primary A' if host else 'Backup '+role)) if paired else '')
         sound_text=('Unmute' if prepared or host else 'Muted') if muted else 'Sound on'
         if self.sound.text()!=sound_text:
             self.sound.setText(sound_text)
@@ -507,8 +538,8 @@ class Window(QWidget):
         self.bar.setValue(min(int(seconds),goal))
         self.remaining.setVisible(prepared and not playing and seconds<goal)
         self.remaining.setText(clock(goal-seconds))
-        title='Connect your laptops'
-        detail=tip
+        title='Choose how to play'
+        detail=tip if mesh else 'Play on one laptop or connect two or three by Ethernet.'
         alert=''
         if paired:
             title='Set up playback' if host else 'Waiting for the host'
@@ -516,6 +547,13 @@ class Window(QWidget):
                 detail='Playback starts automatically when A is ready.'
                 if host:
                     detail='All laptops will start muted.' if muted else 'One link for all laptops. Sound plays on A.'
+            if self.solo:
+                title='Play on this laptop'
+                detail='Automatic DVR recovery. No other laptop needed.'
+            elif host and len(peers)<needed:
+                detail='You can start now. Connected backups will follow this link.'
+            elif not host:
+                detail='A can send the link, or you can start on this laptop only.'
             if r.notice and not active and r.notice not in ('Stopped','Playback complete'):
                 alert=r.notice
         elif group:
@@ -529,7 +567,7 @@ class Window(QWidget):
             detail=r.notice
             if prepared:
                 title='Filling the buffer' if seconds<goal else 'Checking the stream'
-                detail='Estimated time until playback' if seconds<goal else 'Waiting for all paired receivers to match.'
+                detail='Estimated time until playback' if seconds<goal else 'Checking the local video and audio.'
             phase='Paused' if output.get('paused') else 'Playing' if playing else 'Buffering' if prepared else 'Connecting'
             quality=r.config['quality'] if getattr(r,'config',None) else self.quality.currentText()
             self.heading.setText(f'  /  {role}   ·   {phase}   ·   {quality}')
@@ -542,9 +580,11 @@ class Window(QWidget):
             alert=fb.notice
         if idle:
             alert=alert or 'Check laptop '+' and '.join(idle)+'. Connected, but playback has stopped.'
-        if paired and (len(peers)<needed or mesh.error or mesh.ip not in self.options):
+        if active and (getattr(r,'late',False) or any(peer.get('late') for peer in peers.values())):
+            alert=alert or 'A backup joined late. Check picture and sound before switching.'
+        if paired and not self.solo and (len(peers)<needed or mesh.error or mesh.ip not in self.options):
             missing=[x for x in group if x!=role and x not in peers]
-            warning='Waiting for '+' and '.join(missing)+'. Check Ethernet.'
+            warning=' and '.join(missing)+' offline. Check Ethernet for peer sharing.'
             alert=alert or (tip if mesh.error or mesh.ip not in self.options else warning)
         if not active and self.monitor.image is not None:
             self.monitor.image=None

@@ -2,6 +2,14 @@
 
 **Rehearsal build · Apple silicon macOS 14+ and Windows x64**
 
+## Choose the setup
+
+- **One** · Click **Play on this laptop only**, paste the YouTube Live link and select 5–30 minutes. Click **Start playback**. No pairing or Ethernet connection is required. The player checks for matching YouTube DVR history automatically.
+- **Two · event setup** · Use the [two-laptop checklist](../docs/EVENT-PAIR.md). When paired, enter the link on A once. Each receiver can start as soon as its own feed and buffer are ready.
+- **Three · optional** · Connect the three laptops to an isolated switch. Use one host. Wait for all screens to show **Trust 3 laptops** and the same code before confirming. B and C start muted. After pairing, no other device has to be online for playback.
+
+If A is absent before sending the link, choose **Play on this laptop only** on the backup and enter the link there. To restore saved pairing after solo playback, stop the local session and click **Connect other laptops**. Switching modes is disabled during playback to protect the reserve. Solo sessions never join another session automatically.
+
 ## Two laptops, one link
 
 | A · Primary | B · Backup |
@@ -17,7 +25,7 @@ Connect A to B with a private Ethernet cable or an isolated switch. Both wired a
 1. **Mac** — Extract the Mac ZIP and open **Live Stream Control.app**. **Windows** — Extract the entire Windows ZIP first. Open **Live Stream Control.exe** inside its folder and keep the runtime, app and media folders beside it. These local builds have no Apple notarization or Windows publisher signature. If device policy blocks the app, involve the venue's IT team.
 2. Allow local network access on the trusted wired connection. When there is one active wired adapter the app selects it automatically. If several appear, pick the one connected to the switch.
 3. Click **Host on A** on one laptop. Leave B on **Join as backup**. If migrating from a saved three-laptop setup, use **Settings → Forget group** on each laptop first.
-4. Check the code and laptop count on both screens. Click **Trust 2 laptops** on each. If they differ, check the cables and devices. An existing group of three still works and requires all three members at startup.
+4. Check the code and laptop count on both screens. Click **Trust 2 laptops** on each. If they differ, check the cables and devices. A saved group keeps its membership when a laptop disconnects.
 5. Configure the optional Wi-Fi backup below. When A shows **2 connected**, paste the authorised YouTube Live link on A. Choose 5–30 minutes and 720p or 1080p. For a quiet rehearsal click **Sound on** first and confirm all laptops will start muted. Click **Start playback**.
 
 ### Automatic Wi-Fi backup
@@ -34,7 +42,7 @@ Both apps remember the pairing. Re-enable automatic Wi-Fi backup after opening t
 
 ### Playback
 
-Each player starts when its own reserve is full, its peer matches and the feed is healthy. Video plays inside the local app on each laptop. The players can start at slightly different times. Keep both apps open.
+Each player starts when its own reserve is full and the feed is healthy. Peer sharing requires two matching segments. Backups that join after the original opening has left the live playlist start at the earliest locally available segment and show a warning. Video plays inside the local app on each laptop. The players can start at slightly different times. Keep both apps open.
 
 - **Hall video** — Use an extended display on A. While the reserve fills, click **Hall window**, move the clean video window to the HDMI display and press **F** for fullscreen. A black picture is expected until playback begins. Press **Esc** to leave fullscreen. Closing just this video window keeps playback and audio running.
 - **Hall sound** — Check A’s audio output with the AV team before the programme. Route only one laptop at a time. The speaker button below the preview toggles sound on that laptop. Press **M** in the player or hall window to toggle sound. Allow about two seconds for queued audio to drain. The app does not change system volume or override system mute.

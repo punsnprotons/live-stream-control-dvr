@@ -1,4 +1,4 @@
-"""Opt-in, muted live audit of two real Room instances with simulated uplink loss."""
+"""Opt-in, muted live audit of one to three real Room instances with simulated uplink loss."""
 import os
 os.environ.update(SDL_AUDIODRIVER='dummy', DVR_HIDDEN_TEST='1', QT_QPA_PLATFORM='offscreen')
 import argparse
@@ -54,7 +54,8 @@ def reference(url, first, seconds):
             [f'{zlib.adler32(audio[i:i+17640],0):08X}' for i in range(0,seconds*176400,17640)])
 
 
-def run(url,dest,prefill=False,exhaust=False):
+def run(url,dest,prefill=False,exhaust=False,count=2):
+    roles="ABC"[:count]
     prefill=prefill or exhaust
     seconds=365 if exhaust else (585 if prefill else 360)
     rooms=[]
@@ -68,7 +69,7 @@ def run(url,dest,prefill=False,exhaust=False):
         def __init__(self,*args):
             super().__init__(*args)
             # Only A can start until it has a first playlist.
-            self.role='AB'[len(records)]
+            self.role=roles[len(records)]
             self.entry=records[self.role]=dict(frames=[],sent=[],blocked=0)
             self.seed=prefill
         def read(self):
@@ -82,7 +83,7 @@ def run(url,dest,prefill=False,exhaust=False):
                 raise OSError('Test input offline')
             listing=super().read()
             if self.seed:
-                beginning=(rooms[0].config['first'] if self.role=='B' else listing.parts[-1].number-59)
+                beginning=(rooms[0].config['first'] if self.role!='A' else listing.parts[-1].number-59)
                 listing=prime(self,listing,beginning)
                 self.seed=False
             return listing
@@ -92,6 +93,10 @@ def run(url,dest,prefill=False,exhaust=False):
             super().__init__(node,*args,observe=lambda n,h,t:rec['frames'].append((n,h,t)),**kwargs)
             assert self.muted
             rec['out']=self
+            rec['starts']=[]
+        def start(self):
+            self.node.source.entry['starts'].append(len(self.node.online))
+            super().start()
         def write(self,data):
             self.node.source.entry['sent'].append(hashlib.sha256(data).hexdigest())
             super().write(data)
@@ -102,25 +107,38 @@ def run(url,dest,prefill=False,exhaust=False):
             return phase()<155 or phase()>=240
         return VenueFallback(profile,interface,connect=request)
     with tempfile.TemporaryDirectory() as home, patch.object(receiver,'Source',Feed), patch.object(receiver,'NativeOutput',Output), patch.object(receiver,'VenueFallback',fallback):
-        sockets=[socket.socket() for _ in 'AB']
-        for s in sockets:s.bind(('127.0.0.1',0))
-        targets=[s.getsockname() for s in sockets]
-        for s in sockets:s.close()
         try:
-            for role,(ip,port) in zip('AB',targets):
-                r=receiver.Room(Path(home)/role,ip,8,port=port,targets=targets)
-                r.venue=(role,'simulated')
-                rooms.append(r)
-            a,b=rooms
-            a.mesh.hosting=True
-            wait(lambda:all(r.mesh.proposed() for r in rooms))
-            assert len({comparison(r.mesh.proposed()) for r in rooms})==1
-            for r in rooms:r.mesh.pair(r.mesh.proposed())
-            wait(lambda:all(len(r.peers)==1 for r in rooms))
+            if count==1:
+                rooms.append(receiver.Room(Path(home)))
+            else:
+                sockets=[socket.socket() for _ in roles]
+                for sock in sockets:sock.bind(('127.0.0.1',0))
+                targets=[sock.getsockname() for sock in sockets]
+                for sock in sockets:sock.close()
+                for role,(ip,port) in zip(roles,targets):
+                    rooms.append(receiver.Room(Path(home)/role,ip,8,port=port,targets=targets))
+                rooms[0].mesh.hosting=True
+                wait(lambda:all(len(r.mesh.proposed())==count for r in rooms))
+                assert len({comparison(r.mesh.proposed()) for r in rooms})==1
+                for r in rooms:r.mesh.pair(r.mesh.proposed())
+                wait(lambda:all(len(r.peers)==count-1 for r in rooms))
+                # Permit the initial one-link announcement. Cut every peer
+                # connection until each native player has actually emitted PCM.
+                def isolated(room,request):
+                    def call(role,action,**kw):
+                        if ((not playing and (action!='status' or room.config is not None)) or
+                            (playing and 155<=phase()<240)):
+                            raise OSError('Simulated Ethernet unplugged')
+                        return request(role,action,**kw)
+                    return call
+                for room in rooms:room.mesh.request=isolated(room,room.mesh.request)
+            for room in rooms:room.venue=(room.mesh.role,'simulated')
+            a=rooms[0]
             start=clock()
             a.start(url,5,'1080p',silent=True)
             wait(lambda: all(r.node for r in rooms),55)
-            assert a.config==b.config
+            assert all(a.config==r.config for r in rooms)
+            for room in rooms:room.node.source.role=room.mesh.role
             first=a.config['first']
             next_log=0
             with cf.ThreadPoolExecutor(1) as pool:
@@ -132,11 +150,11 @@ def run(url,dest,prefill=False,exhaust=False):
                         playing.append(clock())
                         print('Playback started',round(t,1),flush=True)
                     if t>=next_log:
-                        print(round(t),[(r.state.get('phase'),round(r.node.store.ready()[0]),len(r.node.repaired),len(r.node.restored),len(records[r.mesh.role]['frames'])) for r in rooms],actions,flush=True)
+                        print(round(t),[(r.state.get('phase'),round(r.node.store.ready()[0]),len(r.node.repaired),len(r.node.restored),len(r.node.source.entry['frames'])) for r in rooms],actions,flush=True)
                         next_log=t+15
                     if t>(150 if exhaust else (330 if prefill else 385)) and ref is None:ref=pool.submit(reference,url,first,seconds)
                     if all(len(r['frames'])>=seconds*10 for r in records.values()):break
-                    if t>800:raise TimeoutError('Both players did not finish')
+                    if t>800:raise TimeoutError('Playback did not finish')
                     time.sleep(.2)
                 segments,pcm=ref.result()
                 # The reference includes two extra segments for AAC decoder lookahead.
@@ -146,10 +164,10 @@ def run(url,dest,prefill=False,exhaust=False):
             report={'blackout_seconds':325 if exhaust else 85,'prefilled':prefill,'video':a.config['video'],'muted':True,'simulated_networks':True,'seconds':seconds,'requests':actions,'receivers':{}}
             for room in rooms:
                 role=room.mesh.role
-                rec=records[role]
+                rec=room.node.source.entry
                 frames=rec['frames'][:seconds*10]
                 out=rec['out']
-                trial=dict(blocks=len(frames), mismatches=sum(n!=4410 or h!=want for (n,h,t),want in zip(frames,pcm)),
+                trial=dict(online_peers_at_start=rec['starts'],blocks=len(frames), mismatches=sum(n!=4410 or h!=want for (n,h,t),want in zip(frames,pcm)),
                            reference_segments=len(segments), offered_segments=len(rec['sent']),
                            mismatch_indexes=[j for j,(got,want) in enumerate(zip(rec['sent'],segments)) if got!=want],
                            segments_match=rec['sent'][:len(segments)]==segments, blocked=rec['blocked'],
@@ -160,21 +178,40 @@ def run(url,dest,prefill=False,exhaust=False):
                 report['receivers'][role]=trial
             print(json.dumps(report),flush=True)
             dest.write_text(json.dumps(report,indent=2))
-            for row in report['receivers'].values():
-                assert row['blocks']==len(pcm) and not row['mismatches'] and row['segments_match'] and row['muted']
-                assert row['blocked'] and row['video_frames']
-                if exhaust:
-                    assert row['underruns'] and row['dvr_repairs']
-                else:
-                    assert not row['underruns']
-            if exhaust:
-                assert all(any(r==role and 10<t<335 for r,t in actions) for role in 'AB')
-            else:
-                assert any(r=='A' and 45<t<87 for r,t in actions) and any(r=='B' and 95<t<137 for r,t in actions)
-            assert sum(v['dvr_repairs'] for v in report['receivers'].values())>0
+            validate(report,roles)
         finally:
             for room in rooms:room.close()
             wait(lambda:all(r.job is None for r in rooms),30)
+
+
+def validate(report,roles):
+    """Apply the same checks to a live run or a saved raw measurement."""
+    rows=report['receivers']
+    assert set(rows)==set(roles) and report['muted']
+    actions=report['requests']
+    exhaust=report['blackout_seconds']==325
+    for row in rows.values():
+        assert row['blocks']==report['seconds']*10 and not row['mismatches'] and row['muted']
+        assert row['reference_segments']==report['seconds']//5+2
+        assert row['offered_segments']>=row['reference_segments']
+        assert row['segments_match'] and not row['mismatch_indexes']
+        assert row['online_peers_at_start']==[0]
+        assert row['blocked'] and row['video_frames']
+        if exhaust:
+            # One peer can recover and redistribute the verified DVR footage.
+            assert row['underruns']==1
+            assert row['dvr_repairs']>0 or (len(roles)>1 and row['peer_repairs']>0)
+        else:
+            assert not row['underruns']
+    if exhaust:
+        assert all(any(r==role and 10<t<335 for r,t in actions) for role in roles)
+    else:
+        assert any(r=='A' and 45<t<87 for r,t in actions)
+        if len(roles)>1:
+            assert any(r=='B' and 95<t<137 for r,t in actions)
+            assert sum(row['peer_repairs'] for row in rows.values())>0
+    # Peer activity alone cannot establish that DVR recovery worked.
+    assert any(v['dvr_repairs']>0 for v in rows.values())
 
 
 if __name__=='__main__':
@@ -183,5 +220,6 @@ if __name__=='__main__':
     cli.add_argument('report',type=Path)
     cli.add_argument('--prefill',action='store_true',help='Seed five minutes from live DVR and cut after playback starts')
     cli.add_argument('--exhaust',action='store_true',help='Cut all simulated inputs for 325 seconds against five minutes of reserve')
+    cli.add_argument('--count',type=int,choices=[1,2,3],default=2)
     args=cli.parse_args()
-    run(args.url,args.report,args.prefill,args.exhaust)
+    run(args.url,args.report,args.prefill,args.exhaust,args.count)
