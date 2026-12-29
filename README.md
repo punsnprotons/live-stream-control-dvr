@@ -24,12 +24,16 @@ The Mac and Windows apps are **rehearsal builds**. This repository contains sour
 | Linux controller | Ubuntu with Streamlink and mpv | [Start the local dashboard](#quick-start-ubuntu) on one laptop with a five-minute default buffer |
 | Command-line receivers | Python 3.12 and native player dependencies | [Set up SSH tunnels](continuity/THREE-PATHS.md#operator-checks) and [run a muted rehearsal](#start-a-muted-rehearsal) |
 
-### Pair once and start from A
+### Start on one laptop
 
-1. **Connect** A and B to different Wi-Fi routers. Join the laptops by private Ethernet, directly or through a switch. Check both have addresses on the same wired IPv4 subnet.
+Choose **Play on this laptop only**, paste the live link, select 720p or 1080p and set a 5–30 minute delay. Click **Start playback**. No Ethernet cable, pairing or SSH is needed. To return to a saved group, stop local playback and choose **Connect other laptops**.
+
+### Pair once for the two-laptop event
+
+1. **Connect** A and B to independent internet paths. If A uses both mobile networks through a tested bonding device, put B on venue Wi-Fi. Join the laptops by private Ethernet, directly or through a switch. Check both have addresses on the same wired IPv4 subnet.
 2. **Pair** with **Host on A** and **Join as backup** on B. Check the code on both screens and choose **Trust 2 laptops** on each. For an existing three-device group, use **Forget group** on each laptop before pairing again.
-3. **Enable venue Wi-Fi** on each laptop if wanted. Test and save the network in system settings, reconnect to the separate routers, then [choose the adapter and saved name in the app](desktop/README.md#automatic-wi-fi-backup). Repeat after relaunching.
-4. **Start** when A shows **2 connected**. Paste the link on A, choose 720p or 1080p, set the delay and click **Start playback**. Each player waits for its own healthy feed and full reserve. The other laptop can be offline.
+3. **Optional Wi-Fi backup.** Enable it only on laptops using a different network as their primary connection. Test and save the network in system settings, reconnect to the separate routers, then [choose the adapter and saved name in the app](desktop/README.md#automatic-wi-fi-backup). Repeat after relaunching.
+4. **Start from A.** For a shared start, confirm **2 connected** and paste the link on A. Choose 720p or 1080p, set the delay and click **Start playback**. A can also start alone. A late backup may miss the opening. Check its playback position before switching.
 5. **Check the output**. A starts with sound. B starts muted. Move each **Hall window** to the extended HDMI display and press **F**. Only send A to the hall.
 
 **Venue Wi-Fi is opt-in on each laptop.** After the stream starts, the app requests the saved network after about 12 seconds of detected input failure. A frozen playlist takes longer to trigger a request. The app retries after 45 seconds if the feed stays unhealthy. Both laptops could end up sharing the venue network. Check the actual connection and restore separate routers manually.
@@ -105,6 +109,25 @@ Use `--buffer-minutes 15`, `22`, or another whole number from 5 to 30. The defau
 
 [Independent playback tests for all three modes](docs/INDEPENDENT-TESTS.md) · [Two-laptop event plan](docs/EVENT-PAIR.md)
 
+### Desktop v0.5.0
+
+We ran muted 1080p YouTube Live players on one Mac with five minutes of video preloaded. We simulated network loss and Wi-Fi join requests. Each player started with no active media peers.
+
+| Mode | Simulated outage | Result |
+| --- | --- | --- |
+| Solo | 5 min 25 s | Paused once and recovered 59 segments from DVR |
+| **Two laptops** | 1 min 25 s | Both continued without pausing |
+| **Two laptops** | 5 min 25 s | Both paused and resumed automatically. A used DVR and B used A’s copies |
+| Three laptops | 1 min 25 s | All three continued without pausing |
+| Late backup | A failed, then B lost internet for 63 s | B kept playing independently |
+
+**42,200 out of 42,200 decoded audio blocks matched the reference in order** across five trials, counting each player separately. The long two-player test initially failed a check that required both players to use DVR directly. The [test report](docs/INDEPENDENT-TESTS.md) explains the corrected check against the saved results.
+
+B started 20 seconds later in the programme in the late-join trial. Check timing on headphones before switching. Physical Wi-Fi failover, the bonding device, Windows playback and the hall AV handover still need rehearsal.
+
+<details>
+<summary>Earlier two- and three-receiver results</summary>
+
 ### Previous two-laptop desktop tests
 
 Two muted players on **one Mac** received a real 1080p CNA YouTube Live broadcast. We simulated the network cuts and Wi-Fi join requests. Both final trials started with five minutes of video saved.
@@ -135,6 +158,8 @@ These were muted 1080p tests on **one Mac** with three software receivers, prefi
 **88,200 consecutive 100 ms audio blocks matched the reference in order** across the three individual tests. The 15-minute run exceeded the timing limit twice. Earlier parallel runs stalled and two reference captures were incomplete. [Test method and limitations](continuity/EXACT.md#muted-tests-beyond-the-reserve)
 
 The comparison covers decoded audio before muting. Rehearse with the event link, the actual laptops, real routers, the AV switcher and the venue sound system before use.
+
+</details>
 
 ## Linux controller guide
 
