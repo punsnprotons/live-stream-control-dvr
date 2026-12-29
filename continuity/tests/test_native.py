@@ -31,6 +31,23 @@ class NativeTests(unittest.TestCase):
             self.output.update(self.state)
             start.assert_called_once()
 
+    def test_desktop_preparation_cannot_bypass_buffer_or_relaunch(self):
+        player = Mock(stdin=io.BytesIO(), stdout=io.BytesIO(b'MUTED 0\n'))
+        player.poll.return_value = None
+        output = NativeOutput(self.node, self.cue, monitor_key='test-view')
+        with patch('native_output.subprocess.Popen', return_value=player) as launch:
+            output.prepare()
+            output.reader.join(1)
+            self.assertEqual(launch.call_args.args[0][-2:], ['--view','test-view'])
+            self.assertNotIn('--muted', launch.call_args.args[0])
+            for change in (dict(reserve=1799), dict(matched_peers=['B']), dict(issue='gap')):
+                output.update(dict(self.state, **change))
+                self.assertFalse(self.cue.is_set())
+            output.update(self.state)
+            self.assertTrue(self.cue.is_set())
+            self.assertEqual(launch.call_count,1)
+            output.close()
+
     def test_no_browser_or_recue(self):
         player = Mock(stdin=io.BytesIO(), stdout=io.BytesIO(
             b'PCM 4410 12345678 1\nUNDERRUN\n'))

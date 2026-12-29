@@ -45,7 +45,7 @@ def decode(pipe, items):
 
 def mute_status(window, muted):
     label = b'MUTED  |  M for sound' if muted else b'Audio on  |  M to mute'
-    s.SDL_SetWindowTitle(window, b'FC  |  ' + label + b'  |  F fullscreen')
+    s.SDL_SetWindowTitle(window, b'Live Stream Control  |  ' + label + b'  |  F fullscreen')
     print('MUTED', int(muted), flush=True)
 
 
@@ -121,7 +121,7 @@ def pump(items, device, state):
         state.done = True
 
 
-def play(items, device, renderer, window, muted):
+def play(items, device, renderer, window, muted, view=None):
     mute_status(window, muted)
     # Limit video memory even if the compositor suspends the window.
     state = SimpleNamespace(stop=False, done=False, muted=muted, error=None,
@@ -130,20 +130,45 @@ def play(items, device, renderer, window, muted):
     thread.start()
     texture = None
     event = s.SDL_Event()
+    preview_at = 0
+    def fullscreen():
+        full = s.SDL_GetWindowFlags(window) & s.SDL_WINDOW_FULLSCREEN
+        s.SDL_SetWindowFullscreen(window, 0 if full else s.SDL_WINDOW_FULLSCREEN_DESKTOP)
+    def toggle_mute():
+        state.muted = not state.muted
+        mute_status(window, state.muted)
+
     try:
         while not state.done or state.frames:
             if state.error:
                 raise state.error
+            if view:
+                from video_link import MUTE, SHOW, FULL
+                for action in view.changes():
+                    if action == MUTE:
+                        toggle_mute()
+                    elif action in (SHOW,FULL):
+                        s.SDL_ShowWindow(window)
+                        s.SDL_RestoreWindow(window)
+                        s.SDL_RaiseWindow(window)
+                        if action == FULL:
+                            fullscreen()
             while s.SDL_PollEvent(ct.byref(event)):
                 if event.type == s.SDL_QUIT:
-                    raise RuntimeError('Native window closed')
+                    if not view:
+                        raise RuntimeError('Native window closed')
+                    # SIGTERM also arrives as SDL_QUIT. Explicit shutdown uses the view flag.
+                    s.SDL_SetWindowFullscreen(window, 0)
+                    s.SDL_HideWindow(window)
                 if event.type == s.SDL_KEYDOWN and not event.key.repeat:
                     if event.key.keysym.sym == s.SDLK_m:
-                        state.muted = not state.muted
-                        mute_status(window, state.muted)
+                        toggle_mute()
                     elif event.key.keysym.sym == s.SDLK_f:
-                        full = s.SDL_GetWindowFlags(window) & s.SDL_WINDOW_FULLSCREEN
-                        s.SDL_SetWindowFullscreen(window, 0 if full else s.SDL_WINDOW_FULLSCREEN_DESKTOP)
+                        fullscreen()
+                    elif event.key.keysym.sym == s.SDLK_ESCAPE:
+                        s.SDL_SetWindowFullscreen(window, 0)
+            if view and view.data[3]:
+                return
             if (state.frames and state.clock is not None
                     and (state.frames[0][0] <= state.clock or state.done)):
                 stamp, frame = state.frames.popleft()
@@ -163,6 +188,13 @@ def play(items, device, renderer, window, muted):
                 checked(s.SDL_RenderCopy(renderer, texture, None, None))
                 s.SDL_RenderPresent(renderer)
                 state.shown += 1
+                if view and time.monotonic() >= preview_at:
+                    preview_at=time.monotonic()+.029
+                    try:
+                        view.publish(frame)
+                    except Exception:
+                        # Preserve the native output even if preview conversion fails.
+                        view.data[5]=1
             time.sleep(.003)
         if state.error:
             raise state.error
@@ -176,7 +208,13 @@ def main():
     device = 0
     source = None
     try:
+        view=None
+        if '--view' in sys.argv:
+            from video_link import VideoLink
+            view=VideoLink(sys.argv[sys.argv.index('--view')+1])
         flags = s.SDL_WINDOW_RESIZABLE
+        if view:
+            flags |= s.SDL_WINDOW_HIDDEN
         if '--muted' in sys.argv[1:] and os.environ.get('DVR_HIDDEN_TEST') == '1':
             flags |= s.SDL_WINDOW_HIDDEN
         window = s.SDL_CreateWindow(b'FC | Native programme', s.SDL_WINDOWPOS_CENTERED,
@@ -184,6 +222,10 @@ def main():
         renderer = s.SDL_CreateRenderer(window, -1, 0) if window else None
         if not renderer:
             raise RuntimeError('Native video output unavailable')
+        if view:
+            s.SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255)
+            s.SDL_RenderClear(renderer)
+            s.SDL_RenderPresent(renderer)
         spec = s.SDL_AudioSpec(RATE, s.AUDIO_S16LSB, 2, 1024)
         device = s.SDL_OpenAudioDevice(None, 0, ct.byref(spec), None, 0)
         if not device:
@@ -196,7 +238,9 @@ def main():
             stdin=sys.stdin.buffer, stdout=subprocess.PIPE, creationflags=window_flags())
         items = queue.Queue(maxsize=48)
         threading.Thread(target=decode,args=(source.stdout,items),daemon=True).start()
-        play(items, device, renderer, window, '--muted' in sys.argv[1:])
+        play(items, device, renderer, window, '--muted' in sys.argv[1:],view)
+        if view and view.data[3]:
+            return
         if source.wait(timeout=5):
             raise RuntimeError('Input decoder failed')
     finally:

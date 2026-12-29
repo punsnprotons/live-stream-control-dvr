@@ -13,33 +13,6 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLa
 from mesh import comparison
 from receiver import Room
 
-STYLE = """
-QWidget { background:#101720; color:#f2f6fa; font-size:15px; }
-QLabel { background:transparent; }
-QLabel#title { font-size:23px; font-weight:700; }
-QLabel#heading { font-size:20px; font-weight:650; }
-QLabel#note { font-size:14px; color:#acbed0; }
-QLabel#eyebrow { font-size:12px; font-weight:bold; color:#92a9bf; letter-spacing:1px; }
-QLabel#mint { color:#68e6c2; font-weight:600; }
-QLabel#warning { color:#ffce84; font-size:14px; }
-QLabel#clock { font-size:56px; font-weight:600; }
-QLabel#code { font-size:19px; font-weight:bold; color:#70eac8; }
-QFrame#panel { background:#192432; border:1px solid #2b3a4c; border-radius:16px; }
-QLabel#badge { background:#2a394d; border-radius:9px; font-weight:700; color:#bef1e7; }
-QPushButton, QComboBox, QSpinBox, QLineEdit { border:1px solid #42556b; padding:10px 13px; border-radius:8px; background:#111c29; min-height:20px; }
-QComboBox QAbstractItemView { background:#1e2a39; selection-background-color:#305676; }
-QPushButton { font-weight:600; background:#26384b; }
-QPushButton:hover { background:#344e66; }
-QPushButton:checked, QPushButton#primary { color:#082e29; background:#61e3bc; border:1px solid #61e3bc; }
-QPushButton#primary:hover { background:#92f3d4; }
-QPushButton:disabled, QPushButton#primary:disabled { color:#8ca0b7; background:#253345; border-color:#34465b; }
-QPushButton#stop { color:#ffc7bc; background:#492f38; border-color:#92565b; }
-QLineEdit:focus, QSpinBox:focus { border-color:#61e3bc; }
-QProgressBar { border:0; background:#334358; border-radius:5px; }
-QProgressBar::chunk { background:#61e3bc; border-radius:5px; }
-"""
-
-
 def logo():
     pix=QPixmap(256,256)
     pix.fill(Qt.transparent)
@@ -99,19 +72,150 @@ def line(container,*children):
     return row
 
 
-def panel(container):
-    box=QFrame()
-    box.setObjectName('panel')
-    layout=QVBoxLayout(box)
-    layout.setSpacing(13)
-    layout.setContentsMargins(24,22,24,22)
-    container.addWidget(box,1)
-    return layout
-
-
 def clock(seconds):
     mins,secs=divmod(max(0,int(seconds)),60)
     return f'{mins:02}:{secs:02}'
+
+
+from PySide6.QtCore import QPointF, QRectF
+from PySide6.QtGui import QImage, QLinearGradient, QPen, QPolygonF, QFont
+from PySide6.QtWidgets import QSizePolicy
+from video_link import VideoLink, WIDTH, HEIGHT, MUTE, SHOW, FULL
+
+STYLE = """
+QWidget {color:#17283e; font-size:15px;}
+QWidget#window {background:#f3f6f9;}
+QLabel {background:transparent;}
+QLabel#title {font-size:22px; font-weight:700;}
+QLabel#heading {font-size:18px; font-weight:650;}
+QLabel#note {color:#53657a; font-size:14px;}
+QLabel#eyebrow {font-size:12px; color:#596d82; font-weight:650; letter-spacing:1px;}
+QLabel#state {background:#d8f3ea; color:#116452; border-radius:12px; padding:6px 12px; font-weight:600; font-size:13px;}
+QLabel#code {font-size:20px; color:#126555; font-weight:bold;}
+QLabel#clock {font-size:25px; font-weight:650;}
+QLabel#badge {background:#eaf0f5; color:#36506f; font-weight:700; border-radius:10px;}
+QFrame#panel {background:white; border:1px solid #dce4ed; border-radius:15px;}
+QFrame#tools {background:#142336; border-bottom-left-radius:12px; border-bottom-right-radius:12px;}
+QFrame#rule {background:#e3e9ef;}
+QPushButton, QComboBox, QSpinBox, QLineEdit {background:white; border:1px solid #cbd6e2; border-radius:8px; padding:9px 12px; min-height:20px;}
+QLineEdit:focus, QSpinBox:focus {border:1px solid #008669;}
+QLineEdit:disabled,QComboBox:disabled,QSpinBox:disabled {background:#f3f6f9;color:#526679;}
+QComboBox QAbstractItemView {background:white;color:#1a2b42;selection-color:white;selection-background-color:#127a69;}
+QPushButton {font-weight:600; font-size:14px;}
+QPushButton:hover {background:#eef3f7;}
+QPushButton:checked {background:#dff5ee; border-color:#66bcaa; color:#105c4b;}
+QPushButton#primary {background:#00795f;color:white;border:none;min-height:25px;font-size:15px;}
+QPushButton#primary:hover {background:#06654f;}
+QPushButton#primary:disabled {color:#607486; background:#e5ebf1;}
+QPushButton#stop {background:#fdeae8;border-color:#f3d1cb;color:#9b3429;}
+QPushButton#reset {color:#586c83; border:none; padding:4px 7px;}
+QPushButton#media {background:transparent;color:#f6fbff;border:none;padding:6px 9px;}
+QPushButton#media:hover {background:#26405b;}
+QPushButton#media:disabled {color:#8494a8;}
+QProgressBar {border:none;background:#e5ebf2;border-radius:4px;}
+QProgressBar::chunk {background:#0b9679;border-radius:4px;}
+"""
+
+def glyph(name, color='#c9dae9'):
+    img=QPixmap(44,44)
+    img.fill(Qt.transparent)
+    q=QPainter(img)
+    q.setRenderHint(QPainter.Antialiasing)
+    q.scale(2,2)
+    q.setPen(QPen(QColor(color),1.7,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
+    if name in ('sound','mute'):
+        q.drawPolygon(QPolygonF([QPointF(x,y) for x,y in ((2,8),(6,8),(11,4),(11,18),(6,14),(2,14))]))
+        if name=='sound':
+            for w in (5,9):
+                q.drawArc(9-w,11-w,w*2,w*2,-40*16,80*16)
+        else:
+            q.drawLine(15,9,20,14)
+            q.drawLine(15,14,20,9)
+    elif name=='pop':
+        q.drawRoundedRect(2,5,15,14,2,2)
+        q.fillRect(9,2,12,10,QColor('#142336'))
+        q.drawLine(11,11,19,3)
+        q.drawLine(13,3,19,3)
+        q.drawLine(19,3,19,9)
+    else:
+        for x,y,i,j in ((3,3,5,5),(19,3,-5,5),(3,19,5,-5),(19,19,-5,-5)):
+            q.drawLine(x,y,x+i,y)
+            q.drawLine(x,y,x,y+j)
+    q.end()
+    return QIcon(img)
+
+
+class Monitor(QWidget):
+    def __init__(self,view):
+        super().__init__()
+        self.view=view
+        self.image=None
+        self.detail=''
+        self.caption='Video plays here'
+        self.setMinimumSize(448,252)
+        self.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Expanding)
+        self.timer=QTimer(self)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start(33)
+
+    def refresh(self):
+        if not self.isVisible():
+            return
+        pixels=self.view.frame()
+        if pixels:
+            self.image=QImage(pixels,WIDTH,HEIGHT,WIDTH*3,QImage.Format_RGB888).copy()
+            self.update()
+
+    def paintEvent(self,event):
+        p=QPainter(self)
+        w,h=self.width(),self.height()
+        p.setRenderHint(QPainter.Antialiasing)
+        if self.image is not None:
+            p.fillRect(self.rect(),Qt.black)
+            size=self.image.size().scaled(self.size(),Qt.KeepAspectRatio)
+            p.drawImage(QRectF((w-size.width())/2,(h-size.height())/2,size.width(),size.height()),self.image)
+        else:
+            bg=QLinearGradient(0,0,w,h)
+            bg.setColorAt(0,QColor('#132338'))
+            bg.setColorAt(.55,QColor('#142d40'))
+            bg.setColorAt(1,QColor('#104243'))
+            p.setPen(Qt.NoPen)
+            p.setBrush(bg)
+            p.drawRoundedRect(0,0,w,h+14,12,12)
+            p.setPen(QPen(QColor(157,204,215,24),1))
+            for i in range(-8,9):
+                p.drawEllipse(QPointF(w*.91,h*1.5),w*.56+i*17,w*.56+i*17)
+            p.translate(w/2,h/2-32)
+            p.setBrush(QColor('#66e4c1'))
+            p.setPen(Qt.NoPen)
+            p.drawEllipse(QPointF(0,0),27,27)
+            p.setBrush(QColor('#12363d'))
+            p.drawPolygon(QPolygonF([QPointF(-6,-10),QPointF(10,0),QPointF(-6,10)]))
+            for text,y,size,col in [(self.caption,41,21,'#ffffff'),(self.detail,72,14,'#bfd4e1')]:
+                f=QFont(self.font())
+                f.setPixelSize(size)
+                f.setBold(size>15)
+                p.setFont(f)
+                p.setPen(QColor(col))
+                p.drawText(QRectF(-w/2,y,w,25),Qt.AlignCenter,text)
+        p.end()
+
+
+def panel(row,weight):
+    box=QFrame()
+    box.setObjectName('panel')
+    stack=QVBoxLayout(box)
+    stack.setSpacing(13)
+    stack.setContentsMargins(20,20,20,20)
+    row.addWidget(box,weight)
+    return stack
+
+
+def rule(stack):
+    sep=QFrame()
+    sep.setObjectName('rule')
+    sep.setFixedHeight(1)
+    stack.addWidget(sep)
 
 
 class Window(QWidget):
@@ -124,84 +228,116 @@ class Window(QWidget):
         self.options={}
         self.candidate={}
         self.problem=''
+        self.silent=False
+        self.view=VideoLink()
         self.setWindowTitle('Live Stream Control')
-        self.resize(990,685)
+        self.resize(1100,698)
+        self.setObjectName('window')
         self.setStyleSheet(STYLE)
+        self.icons={k:glyph(k, '#7cebc8' if k=='sound' else '#d2deec') for k in ['sound','mute','full','pop']}
         base=QVBoxLayout(self)
-        base.setContentsMargins(32,25,32,23)
-        base.setSpacing(19)
+        base.setContentsMargins(24,19,24,21)
+        base.setSpacing(16)
         icon=label('')
-        icon.setPixmap(logo().scaled(44,44,Qt.KeepAspectRatio,Qt.SmoothTransformation))
+        icon.setPixmap(logo().scaled(40,40,Qt.KeepAspectRatio,Qt.SmoothTransformation))
         self.adapter=QComboBox()
-        self.adapter.setMinimumWidth(210)
+        self.adapter.setMinimumWidth(205)
         self.adapter.activated.connect(self.attach)
-        line(base,icon,label('Live Stream Control','title'),None,label('ETHERNET','eyebrow'),self.adapter)
+        line(base,icon,label('Live Stream Control','title'),None,label('Ethernet','note'),self.adapter)
         cards=QHBoxLayout()
-        cards.setSpacing(18)
+        cards.setSpacing(16)
         base.addLayout(cards,1)
-        left=panel(cards)
-        right=panel(cards)
-        left.addWidget(label('01    WIRED NETWORK','eyebrow'))
-        left.addWidget(label('Pair three laptops','heading'))
+        left=panel(cards,2)
+        right=panel(cards,1)
+        right.parentWidget().setMinimumWidth(334)
+        right.parentWidget().setMaximumWidth(390)
+        self.heading=label('Standby','state')
+        line(left,label('Local player','heading'),None,self.heading)
+        self.monitor=Monitor(self.view)
+        video=QVBoxLayout()
+        video.setSpacing(0)
+        video.addWidget(self.monitor,1)
+        tools=QFrame()
+        tools.setObjectName('tools')
+        toolrow=QVBoxLayout(tools)
+        toolrow.setContentsMargins(6,6,6,6)
+        self.sound=button('Sound on',self.toggle,'media')
+        self.showvideo=button('Open video window',lambda:self.view.command(SHOW),'media')
+        self.showvideo.setIcon(self.icons['pop'])
+        self.full=button('Fullscreen',lambda:self.view.command(FULL),'media')
+        self.full.setIcon(self.icons['full'])
+        line(toolrow,self.sound,None,self.showvideo,self.full)
+        video.addWidget(tools)
+        left.addLayout(video,1)
+        self.clock=label('00:00','clock')
+        self.reserve=label('Playback reserve','note')
+        self.target=label('','note')
+        line(left,self.clock,self.reserve,None,self.target)
+        self.bar=QProgressBar()
+        self.bar.setFixedHeight(8)
+        self.bar.setTextVisible(False)
+        left.addWidget(self.bar)
+        self.status=label('','note',True)
+        self.status.setMinimumHeight(42)
+        left.addWidget(self.status)
+        self.reset=button('Forget group',self.forget,'reset')
+        line(right,label('Laptops','heading'),None,self.reset)
         self.host=button('Host on A',lambda:self.choose(True))
         self.join=button('Join as backup',lambda:self.choose(False))
-        for b in [self.host,self.join]:
+        for b in (self.host,self.join):
             b.setCheckable(True)
         self.join.setChecked(True)
-        line(left,self.host,self.join)
+        line(right,self.host,self.join)
         self.rows=[]
         for role in 'ABC':
             badge=label(role,'badge')
-            badge.setFixedSize(36,36)
+            badge.setFixedSize(33,33)
             badge.setAlignment(Qt.AlignCenter)
-            name=label('Primary' if role=='A' else 'Backup')
+            name=label('')
             status=label('Waiting','note')
-            line(left,badge,name,None,status)
+            line(right,badge,name,None,status)
             self.rows.append((name,status))
-        left.addStretch()
         self.code=label('','code')
         self.tip=label('','note',True)
-        self.tip.setMinimumHeight(62)
         self.pair=button('Trust these laptops',self.trust,'primary')
-        self.reset=button('Forget group',self.forget)
-        for w in [self.code,self.tip,self.pair,self.reset]:
-            left.addWidget(w)
-        right.addWidget(label('02    PLAYBACK','eyebrow'))
-        self.heading=label('Waiting for A','heading')
-        right.addWidget(self.heading)
+        for w in (self.code,self.tip,self.pair):
+            right.addWidget(w)
+        right.addStretch()
+        rule(right)
+        self.setup=label('Broadcast','heading')
         self.link=QLineEdit()
-        self.link.setPlaceholderText('Paste a YouTube Live link')
+        self.link.setPlaceholderText('Paste YouTube Live link')
         self.link.setClearButtonEnabled(True)
         self.link.textChanged.connect(self.sync)
-        right.addWidget(self.link)
+        self.setupNote=label('','note',True)
+        for w in (self.setup,self.link,self.setupNote):
+            right.addWidget(w)
         self.quality=QComboBox()
         self.quality.addItems(['1080p','720p'])
         self.delay=QSpinBox()
         self.delay.setRange(5,30)
         self.delay.setSuffix(' min')
         self.delay.setValue(30)
+        self.delay.valueChanged.connect(self.sync)
         line(right,label('Delay','note'),self.delay,None,self.quality)
-        right.addStretch()
-        self.reserve=label('PLAYBACK RESERVE','eyebrow')
-        self.clock=label('00:00','clock')
-        self.bar=QProgressBar()
-        self.bar.setFixedHeight(10)
-        self.bar.setTextVisible(False)
-        self.status=label('','note',True)
-        self.status.setMinimumHeight(58)
-        self.start=button('Start all three muted',self.begin,'primary')
+        self.start=button('Start playback',self.begin,'primary')
         self.stop=button('Stop session',self.halt,'stop')
-        for w in [self.reserve,self.clock,self.bar,self.status,self.start,self.stop]:
-            right.addWidget(w)
-        self.footer=label('','note',True)
-        base.addWidget(self.footer)
+        right.addWidget(self.start)
+        right.addWidget(self.stop)
         self.scan()
         self.poll=QTimer(self)
         self.poll.timeout.connect(self.sync)
-        self.poll.start(400)
+        self.poll.start(300)
         self.rescan=QTimer(self)
         self.rescan.timeout.connect(self.scan)
         self.rescan.start(2500)
+
+    def toggle(self):
+        if self.room and self.room.job:
+            self.view.command(MUTE)
+        else:
+            self.silent=not self.silent
+            self.sync()
 
     def scan(self):
         items=self.interfaces()
@@ -233,6 +369,7 @@ class Window(QWidget):
         if ip:
             try:
                 self.room=self.factory(self.root,ip,self.options[ip][0])
+                self.room.monitor=self.view
                 if not self.room.mesh.roster:
                     self.room.mesh.hosting=self.host.isChecked()
             except (OSError,ValueError) as err:
@@ -261,7 +398,8 @@ class Window(QWidget):
 
     def begin(self):
         try:
-            self.room.start(self.link.text(),self.delay.value(),self.quality.currentText())
+            self.room.start(self.link.text(),self.delay.value(),self.quality.currentText(),silent=self.silent)
+            self.silent=False
         except ValueError as err:
             QMessageBox.warning(self,'Cannot start',str(err))
         self.sync()
@@ -280,49 +418,54 @@ class Window(QWidget):
         self.adapter.setEnabled(not active)
         self.host.setChecked(host)
         self.join.setChecked(not host)
-        self.host.setEnabled(not paired)
-        self.join.setEnabled(not paired)
+        self.host.setVisible(not paired)
+        self.join.setVisible(not paired)
         self.candidate=mesh.proposed() if mesh and not paired else {}
         group=mesh.roster if paired else self.candidate
         self.code.setText(comparison(group) if group else '')
-        self.code.setVisible(bool(group))
-        self.pair.setVisible(not paired)
+        self.code.setVisible(bool(self.candidate))
+        self.pair.setVisible(bool(self.candidate))
         self.pair.setEnabled(bool(self.candidate))
-        self.reset.setVisible(paired)
-        self.reset.setEnabled(not active)
+        self.reset.setVisible(paired and not active)
         peers=r.peers if r else {}
         state=r.state if r else {}
         output=state.get('native_output',{})
+        playing=bool(output.get('seconds'))
+        prepared=active and bool(output)
+        muted=output.get('muted',not host or (r.start_silent if active else self.silent))
         for role,(name,status) in zip('ABC',self.rows):
             local=(group.get(role)==mesh.me if group else host and role=='A')
             name.setText(('Primary' if role=='A' else 'Backup')+('  ·  You' if local else ''))
             remote=peers.get(role)
             if local:
-                msg='This laptop'
+                msg='Muted' if muted else 'Sound on'
             elif paired:
-                msg=('Connected' if not remote['running'] else clock(remote['reserve'])+' ready') if remote else 'Offline'
+                msg=('Connected' if not remote['running'] else clock(remote['reserve'])+('  ·  Muted' if remote.get('muted') else '  ·  Sound on')) if remote else 'Offline'
             else:
                 msg='Found' if group else 'Waiting'
             status.setText(msg)
-            status.setStyleSheet('color:'+('#62e3bc' if remote or local or group and not paired else '#a8b9ca'))
+            status.setStyleSheet('color:'+('#00765f' if remote or local or group and not paired else '#627489'))
         count=len(mesh.directory) if mesh else 0
-        tip='Select Host on one laptop. Leave the other two on Join as backup.'
+        tip='Choose Host on one laptop. Leave the others on Join as backup.'
         if not mesh:
             tip=self.problem or ('Select the adapter connected to the switch.' if self.options else
-                'Connect all three laptops to the same Ethernet switch. Keep each internet connection on Wi-Fi.')
+                'Connect all three laptops to the same Ethernet switch. Keep Wi-Fi on for internet.')
         elif mesh.error or mesh.ip not in self.options:
-            tip=mesh.error or 'Ethernet disconnected. Check the cable. Keep the receiver running.'
+            tip=mesh.error or 'Ethernet disconnected. Check the cable and keep the receiver running.'
         elif paired:
-            tip=f'{len(peers)} of 2 peers connected. '+('Group saved for next time.' if len(peers)==2 else 'Open the app and confirm trust on both peers.')
+            tip='All three laptops connected.' if len(peers)==2 else 'Waiting for both trusted laptops to connect.'
         elif group:
-            tip='Compare this code on all three screens. If it matches, click Trust on each laptop once.'
+            tip='Check that this code matches on every screen, then trust the group on each laptop.'
         elif count!=2:
-            tip=f'Found {count} of 2 other laptops. '+('Check the switch and network permissions.' if count<2 else 'Isolate these three laptops on the switch.')
+            tip=f'Found {count} of 2 other laptops. '+('Check the switch and local network access.' if count<2 else 'Use a private three-laptop switch.')
         self.tip.setText(tip)
-        self.link.setVisible(host)
-        editing=host and not active
+        self.link.setVisible(host and not active)
+        self.setup.setText('Broadcast' if host else 'Backup playback')
+        self.setupNote.setText(('Audio from A only. Both backups start muted.' if not muted else 'Silent start selected. All laptops start muted.')
+                               if host and not active else 'This laptop uses its system audio output.' if host else
+                               'The link and settings come from A. This laptop starts muted.')
         for w in (self.link,self.delay,self.quality):
-            w.setEnabled(editing)
+            w.setEnabled(host and not active)
         if not host and r and r.config:
             self.delay.setValue(r.config['target']//60)
             self.quality.setCurrentText(r.config['quality'])
@@ -330,28 +473,57 @@ class Window(QWidget):
         self.start.setEnabled(bool(paired and len(peers)==2 and self.link.text().strip()))
         self.stop.setVisible(active)
         self.stop.setText('Stop all receivers' if host else 'Stop this backup')
-        self.reserve.setText('PLAYBACK RESERVE   /   '+str(self.delay.value())+' MIN TARGET')
+        self.sound.setText('Unmute' if muted else 'Sound on')
+        self.sound.setIcon(self.icons['mute' if muted else 'sound'])
+        self.sound.setEnabled(prepared or host and not active)
+        self.sound.setToolTip('Turn sound on' if muted else 'Mute this laptop')
+        if not host and not prepared:
+            self.sound.setText('Muted')
+        for b in [self.showvideo,self.full]:
+            b.setEnabled(prepared)
         seconds=output.get('remaining',0)
+        goal=self.delay.value()*60
         self.clock.setText(clock(seconds))
-        self.bar.setRange(0,self.delay.value()*60)
+        self.target.setText('Target   '+clock(goal))
+        self.bar.setRange(0,goal)
         self.bar.setValue(int(seconds))
-        title='Start a broadcast' if host else 'Waiting for A'
-        msg='Paste the link here once. All three players start muted.' if host else 'The link, quality and delay will arrive automatically from the primary laptop.'
+        title='Standby'
+        caption='Video plays here'
+        detail='This laptop  /  System audio' if host and not muted else 'This laptop  /  Muted'
+        msg='For the hall, open the video window while buffering. Move it to the HDMI display and press F.'
+        if not host:
+            title='Backup'
+            msg='Only route one laptop to the hall. Check the playback position before switching to a backup.'
         if active:
             title='Connecting'
+            caption='Waiting for live video'
+            detail='Checking the YouTube feed'
             msg=r.notice
             if state:
-                title='Paused' if output.get('paused') else 'Playing' if output.get('seconds',0)>0 else 'Filling reserve'
-                msg=('Muted' if output.get('muted') else 'Sound on')+'   ·   '+str(len(state['matched_peers']))+'/2 matched   ·   '+str(state['dvr']['retrieved'])+' recovered'
+                title='Paused' if output.get('paused') else 'Playing' if playing else 'Buffering'
+                caption='Building your reserve'
+                detail='About '+clock(goal-seconds)+' until playback' if seconds<goal else 'Checking both backups'
+                if playing:
+                    msg='Open video window to send a clean picture to the hall. Move it to the HDMI display and press F.'
+                else:
+                    msg='Video starts here once all three match and the reserve is full. You can open the hall window now.'
                 if state.get('issue'):
-                    msg+='\n'+state['issue']
+                    msg=state['issue']
                 if output.get('paused'):
-                    msg='Waiting for verified media. Playback will resume automatically if it returns.'
+                    msg='Waiting for verified media. Playback resumes automatically if recovery succeeds.'
+                if self.view.data[5]:
+                    msg='Preview unavailable. Open the video window to see the full picture.'
         elif r and r.notice:
             msg=r.notice
+        if not active:
+            if self.monitor.image is not None:
+                self.monitor.image=None
+                self.view.clear()
+        self.monitor.caption=caption
+        self.monitor.detail=detail
+        self.monitor.update()
         self.heading.setText(title)
         self.status.setText(msg)
-        self.footer.setText('Player shortcuts     M   Sound on / off        F   Fullscreen        •        Route only A to the hall. Keep all three apps open.')
 
     def closeEvent(self,event):
         if self.room:

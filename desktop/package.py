@@ -67,7 +67,7 @@ def macos():
     main.mkdir(parents=True)
     stage(dest/'Resources',True)
     info=dict(CFBundleDisplayName=name,CFBundleName=name,CFBundleIdentifier='org.livestreamcontrol.desktop',
-              CFBundleVersion='1',CFBundleShortVersionString='0.1.0',CFBundleExecutable='LiveStream',
+              CFBundleVersion='2',CFBundleShortVersionString='0.2.0',CFBundleExecutable='LiveStream',
               CFBundlePackageType='APPL',LSMinimumSystemVersion='14.0',NSHighResolutionCapable=True,
               NSLocalNetworkUsageDescription='Discover and connect to the two receivers on your Ethernet switch.')
     if (work/'Control.icns').is_file():

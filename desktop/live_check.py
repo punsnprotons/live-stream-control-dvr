@@ -1,16 +1,21 @@
 """Manual integration check. Run using the packaged Python from the Resources directory."""
-import os, sys, tempfile, time, json
+import os, socket, sys, tempfile, time
 from pathlib import Path
 base=Path.cwd()
 sys.path.insert(0,str(base/'app/desktop'))
-os.environ.update(LSC_MEDIA=str(base/'media'),DVR_HIDDEN_TEST='1',QT_QPA_PLATFORM='offscreen',PYTHONDONTWRITEBYTECODE='1')
+os.environ.update(SDL_AUDIODRIVER='dummy',LSC_MEDIA=str(base/'media'),DVR_HIDDEN_TEST='1',QT_QPA_PLATFORM='offscreen',PYTHONDONTWRITEBYTECODE='1')
 from app import QApplication,Window,Room,certifi
 os.environ['SSL_CERT_FILE']=certifi.where()
 app=QApplication([])
 app.setStyle('Fusion')
 dest=Path(sys.argv[1])
 dest.mkdir(exist_ok=True,parents=True)
-ports=[49841,49842,49843]
+listeners=[socket.socket() for _ in range(3)]
+for listener in listeners:
+    listener.bind(('127.0.0.1',0))
+ports=[listener.getsockname()[1] for listener in listeners]
+for listener in listeners:
+    listener.close()
 windows=[]
 def wait_until(test,timeout):
     deadline=time.monotonic()+timeout
@@ -22,7 +27,7 @@ def wait_until(test,timeout):
     raise TimeoutError('Check the last phase and local network permission')
 
 def factory(root,ip,prefix):
-    return Room(root,ip,prefix,port=ports[len(windows)],targets=[(ip,p) for p in ports])
+    return Room(root,ip,prefix,port=ports[int(root.name)],targets=[(ip,p) for p in ports])
 def save(w,name):
     w.sync()
     app.processEvents()
@@ -38,13 +43,13 @@ with tempfile.TemporaryDirectory() as home:
         wait_until(lambda:all(w.pair.isEnabled() for w in windows),12)
         assert len(set(w.code.text() for w in windows))==1
         a.link.setText('https://www.youtube.com/watch?v=-PWMxjBgr0k')
-        a.delay.setValue(5)
         save(a,'pair')
         for w in windows:
             w.pair.click()
         wait_until(lambda:a.start.isEnabled(),12)
         assert all(not w.link.text() for w in windows[1:])
         save(a,'ready')
+        a.delay.setValue(5)
         a.start.click()
         start=time.monotonic()
         wait_until(lambda:all(w.room.config for w in windows),75)
@@ -61,11 +66,19 @@ with tempfile.TemporaryDirectory() as home:
                 if not w.room.job:
                     raise RuntimeError(w.room.notice)
             print(round(time.monotonic()-start),reports,flush=True)
-            if all(t[3]==2 for t in reports):
+            if all(t[3]==2 and not t[4] for t in reports) and not (dest/'buffering.png').exists():
+                assert a.showvideo.isEnabled() and a.full.isEnabled()
+                assert all(w.room.state['native_output']['phase']=='prepared' for w in windows)
                 save(a,'buffering')
-            if all(t[4] and t[4]>=10 and t[5] and t[3]==2 for t in reports):
+            if all(t[4] and t[4]>=10 and t[5]==(t[0]!='A') and t[3]==2 for t in reports):
+                assert all(w.monitor.image is not None for w in windows)
                 save(a,'playing')
-                print('PASS: muted native playback on A, B and C',flush=True)
+                print('PASS: A sound on via dummy device, B and C muted, three inline videos',flush=True)
+                a.sound.click()
+                wait_until(lambda:a.room.state['native_output']['muted'],4)
+                a.sound.click()
+                wait_until(lambda:not a.room.state['native_output']['muted'],4)
+                print('PASS: mute and unmute from control window',flush=True)
                 break
         else:
             raise TimeoutError('Missing playback')

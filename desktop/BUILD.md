@@ -26,14 +26,14 @@ The Mac launcher is ad hoc signed. The Windows GUI launcher is cross-compiled fo
 
 ```bash
 res="$out/Live Stream Control.app/Contents/Resources"
-"$res/runtime/bin/python3.12" -EsB -m unittest discover -s desktop/tests
+LSC_MEDIA="$res/media" "$res/runtime/bin/python3.12" -EsB -m unittest discover -s desktop/tests
 ```
 
 These tests exercise local discovery on test ports, persisted trust after changing ports, refusal of untrusted or stale peers, peer media transfer and GUI states. Use a clean group of three actual laptops to check real UDP broadcast, OS permissions, Ethernet reconnects, AV timing and Windows playback.
 
-## Optional muted live check
+## Optional live check with a dummy audio device
 
-Run only when authorised to receive CNA YouTube Live. This starts three offscreen windows and native players with separate temporary identities on one Mac, uses a five-minute delay and consumes network bandwidth. No system network settings change. The script stores UI screenshots in the supplied directory.
+Run only when authorised to receive CNA YouTube Live. This starts three offscreen windows and native players with separate temporary identities on one Mac, uses a five-minute delay and consumes network bandwidth. It verifies all three previews, the primary sound-on default, muted backups, the primary mute toggle and group stop. SDL sends the audio to a dummy device. The test does not verify speakers or HDMI. No system network settings change. The script stores UI screenshots in the supplied directory.
 
 ```bash
 check="$PWD/desktop/live_check.py"

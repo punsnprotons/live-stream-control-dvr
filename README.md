@@ -37,7 +37,7 @@ Use three laptops, a switch with at least three available ports and three Ethern
 
 ## Desktop rehearsal
 
-Open the [desktop app](desktop/README.md) on each wired laptop. Choose **Host on A** on the primary. Compare and approve the same group code once on all three. The app remembers the group. Paste the link on A, select the reserve and click **Start all three muted**. This mode handles discovery, pairing and media transfer without SSH or terminal commands.
+Open the [desktop app](desktop/README.md) on each wired laptop. Choose **Host on A** on the primary. Compare and approve the same group code once on all three. The app remembers the group. Paste the link on A, select the reserve and click **Start playback**. Video plays inside each local app. A starts with sound through its selected system output. B and C start muted to avoid echo. For a silent rehearsal, click **Sound on** on A before starting. This mode handles discovery, pairing and media transfer without SSH or terminal commands.
 
 ## Start a muted rehearsal
 

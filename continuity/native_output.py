@@ -9,8 +9,9 @@ from continuity import write_all, window_flags
 
 
 class NativeOutput:
-    def __init__(self, node, cue, observe=None, *, muted=False):
+    def __init__(self, node, cue, observe=None, *, muted=False, monitor_key=None):
         self.muted = muted
+        self.monitor_key = monitor_key
         self.mute_log = []
         self.node = node
         self.cue = cue
@@ -30,13 +31,27 @@ class NativeOutput:
     def played(self):
         return self.samples / 44100
 
-    def start(self):
+    def prepare(self):
+        # A desktop operator can position the hall window before the first word.
+        # The receiver still cannot feed any media until start() sets the cue.
         cmd = [sys.executable, '-u', str(Path(__file__).with_name('native_player.py'))]
+        if self.monitor_key:
+            cmd.extend(['--view', self.monitor_key])
         if self.muted:
             cmd.append('--muted')
-        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=window_flags())
+        options = {}
+        if self.monitor_key and self.monitor_key.startswith('fd:'):
+            options['pass_fds'] = (int(self.monitor_key[3:]),)
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     creationflags=window_flags(), **options)
         self.reader = threading.Thread(target=self.read_stats, daemon=True)
         self.reader.start()
+        self.phase = 'prepared'
+        self.last_progress = time.monotonic()
+
+    def start(self):
+        if self.proc is None:
+            self.prepare()
         self.phase = 'starting'
         self.last_progress = time.monotonic()
         self.cue.set()
@@ -70,13 +85,13 @@ class NativeOutput:
             raise BrokenPipeError(self.error)
 
     def update(self, state):
-        if self.proc is None:
+        if self.proc is not None:
+            self.check()
+        if self.proc is None or self.phase == 'prepared':
             if (state['phase'] == 'Ready for cue' and state['reserve'] >= self.node.store.target
                     and state.get('local') and state.get('aligned') and not state.get('issue')
                     and len(state.get('matched_peers', [])) == 2):
                 self.start()
-        else:
-            self.check()
         # Include media already in the pipe but exclude everything beyond the first gap.
         played = self.played
         ahead = max(0, state['reserve'] + self.node.store.sent - played)
@@ -107,6 +122,11 @@ class NativeOutput:
     def close(self):
         self.closed = True
         if self.proc:
+            if self.monitor_key and self.proc.poll() is None:
+                try:
+                    self.proc.wait(timeout=.8)
+                except subprocess.TimeoutExpired:
+                    pass
             if self.proc.poll() is None:
                 self.proc.terminate()
                 try:

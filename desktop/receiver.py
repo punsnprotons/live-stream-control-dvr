@@ -45,6 +45,8 @@ class Room:
     def __init__(self, root, ip, prefix, **network):
         self.lock=threading.RLock()
         self.peers={}
+        self.monitor=None
+        self.start_silent=False
         self.node=self.config=self.job=None
         self.state={}
         self.notice=''
@@ -61,6 +63,7 @@ class Room:
                 return encode(dict(role=self.mesh.role, config=self.config if self.mesh.role=='A' else None,
                                    ended=self.finished, phase=self.state.get('phase') or self.notice or 'Online',
                                    reserve=self.state.get('native_output',{}).get('remaining',0),
+                                   muted=self.state.get('native_output',{}).get('muted',self.mesh.role!='A' or self.start_silent),
                                    running=self.job is not None))
             node=self.node
             if node is None or not self.config or request.get('session')!=self.config['session']:
@@ -104,7 +107,7 @@ class Room:
                         if valid(config) and self.job is None and config['session']!=self.ignored:
                             self.launch(config.copy())
 
-    def start(self, link, minutes=30, quality='1080p'):
+    def start(self, link, minutes=30, quality='1080p', *, silent=False):
         with self.lock:
             if self.mesh.role!='A' or len(self.peers)!=2:
                 raise ValueError('Wait for both trusted backups to connect.')
@@ -117,9 +120,12 @@ class Room:
             config=dict(session=secrets.token_hex(16),video=key,quality=quality,target=minutes*60,first=0)
             if not valid(config):
                 raise ValueError('Check the resolution and delay.')
+            self.start_silent=silent
             self.launch(config)
 
     def launch(self,config):
+        if self.monitor:
+            self.monitor.clear()
         self.notice='Waiting for live video'
         self.state={}
         cancel=self.job=threading.Event()
@@ -156,13 +162,16 @@ class Room:
             node.video_id=config['video']
             node.local(listing)
             cue=threading.Event()
-            output=NativeOutput(node,cue,muted=True)
+            output=NativeOutput(node,cue,muted=role!='A' or self.start_silent,monitor_key=self.monitor.key if self.monitor else None)
             with self.lock:
                 if cancel.is_set():
                     return
                 self.node=node
                 self.config=config
                 self.notice='Filling reserve'
+
+            if self.monitor:
+                output.prepare()
 
             def update(state):
                 output.update(state)
@@ -176,6 +185,8 @@ class Room:
             reason='Receiver stopped ('+type(exc).__name__+'). Check peers and input.'
         finally:
             if output:
+                if self.monitor:
+                    self.monitor.data[3]=1
                 output.close()
             if partners:
                 partners.close()
@@ -188,6 +199,8 @@ class Room:
     def stop(self):
         with self.lock:
             if self.job:
+                if self.monitor:
+                    self.monitor.data[3]=1
                 self.finished=self.current
                 self.notice='Stopping…'
                 self.job.set()
