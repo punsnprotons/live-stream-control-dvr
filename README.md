@@ -2,7 +2,16 @@
 
 Play an authorised YouTube Live broadcast with a **5–30 minute delay**. Paste the link once on laptop A. Two paired laptops receive the stream independently, share missing video over Ethernet and play locally without a browser.
 
-Built on Malik’s original Rust controller for Streamlink and mpv. The desktop app adds automatic discovery, one-time pairing and recovery from compatible YouTube replay history.
+**Desktop v0.4.0** · Two active internet connections, one optional venue Wi-Fi backup. The app can recover missing video from the other laptop or YouTube DVR. If the main laptop fails, [AV switches picture and sound to B](#switch-from-a-to-b).
+
+| | Laptop A | Laptop B |
+| --- | --- | --- |
+| Role | Host and hall output | Backup player |
+| Internet | First 5G router | Second 5G router |
+| Sound at startup | On by default | Muted |
+| If the router fails | Request saved venue Wi-Fi if enabled | Request saved venue Wi-Fi if enabled |
+
+The two buffers cover the same programme. A 30-minute reserve gives up to **30 minutes of coverage** and delays the screening by roughly 30 minutes.
 
 [Desktop guide](desktop/README.md) · [Build the apps](desktop/BUILD.md) · [Outage tests](#what-the-live-tests-showed) · [Linux controller](#linux-controller-guide) · [Run the checks](#run-the-checks)
 
@@ -24,7 +33,9 @@ The Mac and Windows apps are **rehearsal builds**. This repository contains sour
 4. **Start** when A shows **2 connected**. Paste the link on A, choose 720p or 1080p, set the delay and click **Start playback**. Each player waits for its own reserve and matching video.
 5. **Check the output**. A starts with sound. B starts muted. Move each **Hall window** to the extended HDMI display and press **F**. Only send A to the hall.
 
-For a silent rehearsal click **Sound on** on A **before** starting and check that all players will start muted. **M** toggles local sound. Closing a receiver discards its buffer.
+**Venue Wi-Fi is opt-in on each laptop.** After the stream starts, the app requests the saved network after about 12 seconds of detected input failure. A frozen playlist takes longer to trigger a request. The app retries after 45 seconds if the feed stays unhealthy. Both laptops could end up sharing the venue network. Check the actual connection and restore separate routers manually.
+
+**M** toggles local sound. Closing a receiver discards its buffer. [Start a muted rehearsal](#start-a-muted-rehearsal).
 
 <p align="center">
   <img src="docs/desktop-setup.png" width="700" alt="Primary laptop showing two connected players, a blank YouTube link field, 30-minute delay, 1080p and sound on">
@@ -66,7 +77,11 @@ The players can start at slightly different times. A seamless hardware handover 
 
 ## Start a muted rehearsal
 
-The commands below are for the separate command-line version.
+**Two-laptop desktop** · On A, click **Sound on** before starting. Confirm that both laptops will start muted. For the fault injection tests, see [Two-player live checks](desktop/BUILD.md#two-player-live-checks).
+
+### Three-receiver command-line setup
+
+The following steps apply only to the separate three-receiver version.
 
 1. Connect the laptops to separate internet paths and a shared Ethernet switch. Set up the [three private SSH tunnels](continuity/THREE-PATHS.md#operator-checks).
 2. On each laptop, install Python 3.12 and make `ffmpeg` and `ffprobe` available. On macOS or Linux, use the following commands to set up A.
@@ -89,9 +104,22 @@ Use `--buffer-minutes 15`, `22`, or another whole number from 5 to 30. The defau
 
 ## What the live tests showed
 
-**Two-laptop desktop** · On one Mac with simulated input loss, both muted players continued through 85 seconds offline. With 325 seconds offline and a five-minute starting reserve, both paused and recovered automatically. All 19,000 decoded blocks in these final two tests matched the reference. Earlier attempts passed the audio check but failed a separate segment check. [Results, limits and the on-site test checklist](docs/TWO-LAPTOP-TESTS.md). Venue Wi-Fi is a standby path. Both players can end up sharing it. An upstream failure can affect every connection.
+### Two-laptop desktop
 
-**Earlier three-receiver trials** · These were muted 1080p tests on **one Mac** with three software receivers, prefilled buffers and an independent CNA YouTube Live reference.
+Two muted players on **one Mac** received a real 1080p CNA YouTube Live broadcast. We simulated the network cuts and Wi-Fi join requests. Both final trials started with five minutes of video saved.
+
+| Time offline | Playback | Matching 100 ms audio blocks across A and B | Matching video segments per player |
+| --- | --- | ---: | ---: |
+| 1 min 25 s | No pause | 11,700 / 11,700 | 119 / 119 |
+| 5 min 25 s | Both paused and resumed automatically | 7,300 / 7,300 | 75 / 75 |
+
+All **19,000 audio blocks** matched the independent reference in order. Two earlier trials matched the audio but failed a separate video segment check. Seven accelerated DVR tests also recovered gaps of 5 to 35 minutes. [Raw results, limitations and on-site checklist](docs/TWO-LAPTOP-TESTS.md).
+
+**Before the event**, rehearse with the actual laptops, routers, venue Wi-Fi, HDMI switcher and speakers. The Windows build still needs a Windows rehearsal.
+
+### Earlier three-receiver trials
+
+These were muted 1080p tests on **one Mac** with three software receivers, prefilled buffers and an independent CNA YouTube Live reference.
 
 **Inside the buffer.** With a 30-minute reserve and a 29-minute outage, all 36,000 audio blocks matched in order with no recorded audio underrun. One progress report exceeded the timing limit. [29-minute test details](continuity/EXACT.md#muted-rehearsal-on-one-mac)
 
