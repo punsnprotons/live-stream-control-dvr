@@ -42,10 +42,13 @@ with tempfile.TemporaryDirectory() as home:
         a.host.click()
         wait_until(lambda:all(w.pair.isEnabled() for w in windows),12)
         assert len(set(w.code.text() for w in windows))==1
-        a.link.setText('https://www.youtube.com/watch?v=-PWMxjBgr0k')
         save(a,'pair')
         for w in windows:
             w.pair.click()
+        wait_until(lambda:a.link.isVisible() and len(a.room.peers)==2,12)
+        save(a,'empty')
+        save(windows[1],'backup')
+        a.link.setText('https://www.youtube.com/watch?v=-PWMxjBgr0k')
         wait_until(lambda:a.start.isEnabled(),12)
         assert all(not w.link.text() for w in windows[1:])
         save(a,'ready')
