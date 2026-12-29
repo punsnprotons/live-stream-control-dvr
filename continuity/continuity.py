@@ -5,6 +5,7 @@ import concurrent.futures as futures
 from dataclasses import dataclass
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -103,9 +104,22 @@ def get(url, limit=MAX_PART):
         return data, r.geturl()
 
 
+def media_command(tool):
+    app = os.environ.get('LSC_MEDIA')
+    if not app:
+        return [tool]
+    if tool == 'streamlink':
+        return [sys.executable, '-m', 'streamlink']
+    return [str(Path(app) / (tool + ('.exe' if sys.platform == 'win32' else '')))]
+
+
+def window_flags():
+    return getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+
+
 def select(url, quality):
-    proc = subprocess.run(['streamlink', '--no-config', '--stream-url', url, quality],
-                          capture_output=True, timeout=20)
+    proc = subprocess.run([*media_command('streamlink'), '--no-config', '--stream-url', url, quality],
+                          capture_output=True, timeout=20, creationflags=window_flags())
     if proc.returncode or not proc.stdout.startswith(b'https://'):
         raise ValueError('No direct HLS feed for requested quality')
     return proc.stdout.decode().strip()
@@ -131,9 +145,9 @@ def inspect(part, body):
         raise ValueError('Damaged transport')
     if part.digest and hashlib.sha256(body).hexdigest() != part.digest:
         raise ValueError('Wrong hash')
-    p = subprocess.run(['ffprobe','-v','error','-protocol_whitelist','pipe','-f','mpegts',
+    p = subprocess.run([*media_command('ffprobe'),'-v','error','-protocol_whitelist','pipe','-f','mpegts',
                         '-show_entries','packet=codec_type,pts_time,duration_time:stream=codec_name,width,height',
-                        '-of','json','-i','pipe:0'], input=body, capture_output=True, timeout=12)
+                        '-of','json','-i','pipe:0'], input=body, capture_output=True, timeout=12, creationflags=window_flags())
     if p.returncode or p.stderr:
         raise ValueError('Unreadable packets')
     info = json.loads(p.stdout)

@@ -4,7 +4,7 @@ Play an authorised YouTube Live broadcast in an event hall with a deliberate del
 
 Built on **Malik’s Live Stream Control Centre**. His Rust controller manages Streamlink and mpv. The optional three-laptop receiver adds a longer reserve and automatic recovery from compatible YouTube DVR history.
 
-[Setup](#start-a-muted-rehearsal) · [Test results](#what-the-live-tests-showed) · [Linux guide](#linux-controller-guide) · [Run the checks](#run-the-checks)
+[Desktop app](desktop/README.md) · [Terminal setup](#start-a-muted-rehearsal) · [Test results](#what-the-live-tests-showed) · [Linux guide](#linux-controller-guide) · [Run the checks](#run-the-checks)
 
 | Choose a mode | Startup reserve | Playback | Setup |
 | --- | --- | --- | --- |
@@ -35,7 +35,13 @@ Use three laptops, a switch with at least three available ports and three Ethern
 
 > **Before relying on recovery** · Test the actual broadcast link. Missing or incompatible history can leave playback paused. Ads may appear. A 30-minute reserve also delays the programme by roughly 30 minutes.
 
+## Desktop rehearsal
+
+Open the [desktop app](desktop/README.md) on each wired laptop. Choose **Host on A** on the primary. Compare and approve the same group code once on all three. The app remembers the group. Paste the link on A, select the reserve and click **Start all three muted**. This mode handles discovery, pairing and media transfer without SSH or terminal commands.
+
 ## Start a muted rehearsal
+
+The commands below are for the separate command-line version.
 
 1. Connect the laptops to separate internet paths and a shared Ethernet switch. Set up the [three private SSH tunnels](continuity/THREE-PATHS.md#operator-checks).
 2. On each laptop, install Python 3.12 and make `ffmpeg` and `ffprobe` available. On macOS or Linux, use the following commands to set up A.

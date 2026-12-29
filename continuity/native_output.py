@@ -5,7 +5,7 @@ import subprocess
 import threading
 import time
 
-from continuity import write_all
+from continuity import write_all, window_flags
 
 
 class NativeOutput:
@@ -34,7 +34,7 @@ class NativeOutput:
         cmd = [sys.executable, '-u', str(Path(__file__).with_name('native_player.py'))]
         if self.muted:
             cmd.append('--muted')
-        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=window_flags())
         self.reader = threading.Thread(target=self.read_stats, daemon=True)
         self.reader.start()
         self.phase = 'starting'

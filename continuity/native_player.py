@@ -11,6 +11,7 @@ import zlib
 from types import SimpleNamespace
 
 import av
+from continuity import media_command, window_flags
 import sdl2 as s
 
 RATE = 44100
@@ -189,10 +190,10 @@ def main():
             raise RuntimeError('Native sound output unavailable')
         # Decode once into interleaved PCM and H.264. Audio device consumption
         # controls presentation even when the window is obscured or unfocused.
-        source = subprocess.Popen(['ffmpeg','-nostdin','-loglevel','error','-probesize','512000',
+        source = subprocess.Popen([*media_command('ffmpeg'),'-nostdin','-loglevel','error','-probesize','512000',
             '-analyzeduration','500000','-f','mpegts','-i','pipe:0','-map','0:v:0','-map','0:a:0',
             '-c:v','copy','-c:a','pcm_s16le','-ar',str(RATE),'-ac','2','-f','nut','pipe:1'],
-            stdin=sys.stdin.buffer, stdout=subprocess.PIPE)
+            stdin=sys.stdin.buffer, stdout=subprocess.PIPE, creationflags=window_flags())
         items = queue.Queue(maxsize=48)
         threading.Thread(target=decode,args=(source.stdout,items),daemon=True).start()
         play(items, device, renderer, window, '--muted' in sys.argv[1:])

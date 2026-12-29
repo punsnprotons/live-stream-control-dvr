@@ -7,3 +7,7 @@ The optional three-receiver mode uses a local status page on port 8766 and peer 
 Event and telemetry logs may include URL fragments, time information, device/interface names and incident notes. Although the controller attempts to redact URL-shaped tokens, review logs before sharing. Never commit telemetry, event logs, credentials, signed stream URLs or machine-specific configuration to the repository. No personal test logs are included.
 
 Report security issues privately to the repository owner rather than posting sensitive diagnostics in an issue.
+
+## Desktop receiver
+
+The desktop uses UDP discovery and mutually authenticated TLS on port 48542 on a dedicated wired network. Its discovery listener checks the selected subnet. Compare the group code on all three laptops before first approval. Keep the local device identity private and forget the group on remaining laptops when replacing a device. The desktop operates independently of the command-line SSH and loopback setup.

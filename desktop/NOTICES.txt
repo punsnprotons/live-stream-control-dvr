@@ -1,0 +1,11 @@
+Live Stream Control • Desktop rehearsal build
+Original controller by Malik. Desktop receiver and DVR rehearsal tools by punsnprotons.
+Use only with broadcasts you are authorised to receive and display. Pair on a private wired switch.
+
+This local application uses the CPython standalone runtime, PySide6 Essentials and Qt,
+Streamlink, PyAV, SDL2, cryptography and their dependencies. Package notices are under
+runtime in the distribution. The playback tools are separate executables from
+https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1 . Their respective
+licences and corresponding source materials apply. See https://ffmpeg.org/ and
+https://www.qt.io/licensing/open-source-lgpl-obligations for project information.
+This test build is for local evaluation. Review third-party distribution terms before publishing binaries.
