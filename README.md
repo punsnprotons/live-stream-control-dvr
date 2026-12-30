@@ -1,6 +1,8 @@
 # Live Stream Control Centre
 
-**Desktop v0.5.0 · One, two or three laptops.** Each player can start by itself, buffer 5–30 minutes and automatically try YouTube DVR when matching footage is available. Use an authorised live link. Playback runs locally without a browser.
+**Desktop v0.5.1 · One, two or three laptops.** Each player can start by itself, buffer 5–30 minutes and automatically try YouTube DVR when matching footage is available. Use an authorised live link. Playback runs locally without a browser.
+
+**New in v0.5.1** · The muted backup automatically adjusts its timing to match A when the two players verify the same footage. The header shows how far B is ahead or behind. A keeps playing at its normal speed. [Timing results](#desktop-v051) · [Switching guide](desktop/README.md#backup-timing)
 
 | Mode | Start | Recovery |
 | --- | --- | --- |
@@ -30,7 +32,7 @@ Choose **Play on this laptop only**, paste the live link, select 720p or 1080p a
 
 ### Pair once for the two-laptop event
 
-1. **Connect** A and B to independent internet paths. If A uses both mobile networks through a tested bonding device, put B on venue Wi-Fi. Join the laptops by private Ethernet, directly or through a switch. Check both have addresses on the same wired IPv4 subnet.
+1. **Connect** both laptops to independent internet paths. At home, try home Wi-Fi on A and a phone hotspot on B. At the venue, try the bonded router on A and tested venue Wi-Fi or a separate hotspot on B. Join the laptops by private Ethernet, directly or through a switch. Check both have addresses on the same wired IPv4 subnet.
 2. **Pair** with **Host on A** and **Join as backup** on B. Check the code on both screens and choose **Trust 2 laptops** on each. For an existing three-device group, use **Forget group** on each laptop before pairing again.
 3. **Optional Wi-Fi backup.** Enable it only on laptops using a different network as their primary connection. Test and save the network in system settings, reconnect to the separate routers, then [choose the adapter and saved name in the app](desktop/README.md#automatic-wi-fi-backup). Repeat after relaunching.
 4. **Start from A.** For a shared start, confirm **2 connected** and paste the link on A. Choose 720p or 1080p, set the delay and click **Start playback**. A can also start alone. A late backup may miss the opening. Check its playback position before switching.
@@ -48,11 +50,9 @@ Choose **Play on this laptop only**, paste the live link, select 720p or 1080p a
 
 ```mermaid
 flowchart LR
-    Y[YouTube Live] -->|5G router 1| A[Laptop A]
-    Y -->|5G router 2| B[Laptop B]
-    W[Venue Wi-Fi] -.->|Optional fallback| A
-    W -.->|Optional fallback| B
-    A <-->|Private Ethernet| B
+    Y[YouTube Live] -->|Home Wi-Fi or bonded router| A[Laptop A]
+    Y -->|Independent hotspot or venue Wi-Fi| B[Laptop B]
+    A <-->|Ethernet · timing and missing video| B
     A -->|Primary| V[Video switcher and audio mixer]
     B -->|Backup| V
     V -->|One selected source| H[Hall screens and speakers]
@@ -63,7 +63,7 @@ flowchart LR
 | What happens | What to do |
 | --- | --- |
 | One network drops | Stay on the current laptop while playback is healthy. The receiver can use saved video and matching copies from the other laptop. An armed receiver requests the saved venue network if its direct feed fails. |
-| All three connections drop | Watch the remaining buffer and prepare offline content. A full 30-minute buffer gives up to 30 minutes of playback across the group. |
+| Both laptops lose internet | Watch the remaining buffer and prepare offline content. A full 30-minute buffer gives up to 30 minutes of playback across the group. |
 | The buffer runs out | Playback pauses at the gap. Show the holding slide or approved offline video. Keep the receivers running. |
 | Internet returns | The app checks YouTube DVR for matching footage and can resume in order without manual rewind. Verify the next words before returning from offline content. |
 | The active laptop fails | Check the backup and switch video and sound together using the procedure below. |
@@ -71,6 +71,8 @@ flowchart LR
 ### Switch from A to B
 
 Before the event, connect each laptop to its own labelled HDMI input and audio channel. Disable duplicate HDMI sound if using a separate mixer. Rehearse the backup and the offline player.
+
+**While A is healthy**, keep B muted in the app. Look for **B within 0.05 s of A** for at least ten seconds. This is a rehearsal target. The estimate excludes HDMI and speaker delays. B continues independently if it loses contact with A.
 
 1. Keep B’s channel closed to the room. Click **Unmute** on B if needed. Allow about two seconds for queued audio. Preview B and check the next words on headphones.
 2. If the timing matches, mute A on the mixer, select HDMI B and open only B’s audio channel.
@@ -81,6 +83,8 @@ The players can start at slightly different times. A seamless hardware handover 
 ## Start a muted rehearsal
 
 **Two-laptop desktop** · On A, click **Sound on** before starting. Confirm that both laptops will start muted. For the fault injection tests, see [Live checks for one to three players](desktop/BUILD.md#live-checks-for-one-to-three-players).
+
+For a full rehearsal, choose 1080p and 30 minutes. Allow the reserve to fill on both players. Disconnect A’s internet for 90 seconds while keeping Ethernet connected. Check that B receives fresh video and A keeps playing. Restore A’s connection. To simulate a primary failure, disconnect the peer cable before closing A. Confirm B continues playing. Test the physical switch separately with the AV team.
 
 ### Three-receiver command-line setup
 
@@ -108,6 +112,17 @@ Use `--buffer-minutes 15`, `22`, or another whole number from 5 to 30. The defau
 ## What the live tests showed
 
 [Independent playback tests for all three modes](docs/INDEPENDENT-TESTS.md) · [Two-laptop event plan](docs/EVENT-PAIR.md)
+
+### Desktop v0.5.1
+
+We introduced a 1.2-second start delay in each direction on a live 1080p YouTube stream. Both players ran muted on **one Mac** with five minutes of footage preloaded. The table shows the absolute time difference between reports for matching audio blocks.
+
+| Trial | Initial gap | After 20 s | After 45 s | Largest gap in final 10 s before A stopped |
+| --- | ---: | ---: | ---: | ---: |
+| [B started behind](docs/timing-tests/behind.json) | 1,164.9 ms | 25.2 ms | 0.9 ms | 29.0 ms |
+| [B started ahead](docs/timing-tests/ahead.json) | 1,181.7 ms | 27.5 ms | 16.7 ms | 34.5 ms |
+
+B continued after simulated loss of A in both runs. **2,100 of 2,100 decoded audio blocks** matched the independent reference in order across the two players and two trials. Neither player ran out of audio. The [timing drill](desktop/BUILD.md#muted-timing-check) measures software playback. Two physical laptops, the bonded router, Windows playback and the hall audio and video switch still need rehearsal.
 
 ### Desktop v0.5.0
 

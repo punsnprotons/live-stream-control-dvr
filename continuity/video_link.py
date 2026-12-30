@@ -40,6 +40,20 @@ class VideoLink:
             self.clear()
         self.commands=bytes(3)
         self.last=None
+        self.pulse=0
+        self.deadline=0.
+
+    def set_pace(self, permille):
+        """Signed speed trim for queued silence. The child expires lost updates."""
+        self.data[16]=max(-80,min(80,permille)) & 255
+        self.data[17]=(self.data[17]+1)%256
+
+    def pace(self, now):
+        if self.data[17]!=self.pulse:
+            self.pulse=self.data[17]
+            self.deadline=now+1.8
+        v=(self.data[16]+128)%256-128
+        return v if now<self.deadline and abs(v)<=80 else 0
 
     def clear(self):
         self.data[:]=bytes(OFFSET+SIZE)

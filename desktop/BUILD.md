@@ -58,6 +58,17 @@ export SSL_CERT_FILE=$("$py" -EsB -c 'import certifi;print(certifi.where())')
 
 The live rehearsal runs one to three native players with mute enabled and dummy audio output. It uses isolated loopback ports and replaces the Wi-Fi join function with a test double. After the initial link announcement the harness blocks peer requests until every receiver has emitted decoded audio. With --prefill it denies live playlist reads separately, together for 85 seconds, then briefly twice. The exhaust trial preloads five minutes and blocks all inputs for 325 seconds. Expect a pause followed by automatic recovery. The late rehearsal delays the backup, removes the host without a normal stop announcement, then drops the backup input. Historical tests compare seven overlapping recovered timelines with an uninterrupted reference. See the [independent playback results](../docs/INDEPENDENT-TESTS.md).
 
+### Muted timing check
+
+Use the runtime, test URL and working folder from the live checks above. Run these separately.
+
+```bash
+"$py" -EsB desktop/timing_rehearsal.py "$url" "$work/behind.json" 1.2
+"$py" -EsB desktop/timing_rehearsal.py "$url" "$work/ahead.json" -1.2
+```
+
+Only the test harness holds the first start to inject skew. It primes five minutes of matching 1080p footage, uses real paired desktop players with dummy sound and compares the arrival times of matching decoded 100 ms audio blocks. Positive delay in the report means B is behind A. The test checks the last ten seconds before simulated host failure, then verifies continued playback on B. One computer cannot measure the physical AV path.
+
 ## Ubuntu source rehearsal
 
 The Rust dashboard remains a separate Linux controller. To try the desktop player on a graphical Ubuntu machine with Python 3.12, FFmpeg and ffprobe installed, use a fresh virtual environment from the project root.

@@ -3,6 +3,7 @@ import ipaddress
 import os
 from pathlib import Path
 import sys
+import time
 
 import certifi
 from PySide6.QtCore import QEvent, QSize, QLockFile, QStandardPaths, Qt, QTimer
@@ -485,6 +486,19 @@ class Window(QWidget):
             tip='Check that this code matches on every screen, then trust the group on each laptop.'
         elif count not in (1,2):
             tip=f'Found {count} other laptops. '+('Check the switch and local network access.' if count<1 else 'Use a private switch for two or three laptops.')
+        timing=''
+        if active and playing and paired and total==2:
+            backup=peers.get('B',{})
+            delta=getattr(r,'offset',None)
+            if host:
+                delta=backup.get('offset') if time.monotonic()-backup.get('_sent',0)<1.8 else None
+            if type(delta) in (float,int) and abs(delta)<50000:
+                direction='ahead' if delta>0 else 'behind'
+                timing='B within 0.05 s of A' if abs(delta)<.05 else f'B {abs(delta):.2f} s {direction}'
+            else:
+                timing='Timing unavailable'
+            if len(peers)==needed:
+                tip=timing+' · Check on headphones before switching.'
         self.tip.setText(tip)
         self.minus.setEnabled(self.delay.value()>self.delay.minimum())
         self.plus.setEnabled(self.delay.value()<self.delay.maximum())
@@ -570,7 +584,7 @@ class Window(QWidget):
                 detail='Estimated time until playback' if seconds<goal else 'Checking the local video and audio.'
             phase='Paused' if output.get('paused') else 'Playing' if playing else 'Buffering' if prepared else 'Connecting'
             quality=r.config['quality'] if getattr(r,'config',None) else self.quality.currentText()
-            self.heading.setText(f'  /  {role}   ·   {phase}   ·   {quality}')
+            self.heading.setText(f'  /  {role}   ·   {phase}   ·   {quality}'+('   ·   '+timing if timing else ''))
             alert=state.get('issue') or ''
             if output.get('paused'):
                 alert='Playback paused. Waiting for verified video to resume automatically.'

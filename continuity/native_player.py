@@ -1,4 +1,4 @@
-"""Single-clock local player. No URL, seek, pause, playback speed or browser input."""
+"""Single-clock local player. Only muted standby silence can be paced."""
 from collections import deque
 import ctypes as ct
 import os
@@ -54,11 +54,43 @@ def device_audio(pcm, muted):
     return bytes(len(pcm)) if muted else pcm
 
 
+class DeviceClock:
+    """Convert the SDL queue length back to source PCM bytes, even across rate changes."""
+    def __init__(self):
+        self.ranges=deque()
+        self.device=self.source=0
+
+    def push(self, source, device):
+        self.ranges.append((self.device,self.source,device,source))
+        self.device+=device
+        self.source+=source
+
+    def position(self, queued):
+        played=self.device-queued
+        while self.ranges:
+            start,source,size,length=self.ranges[0]
+            if played<start+size:
+                return source+(played-start)*length//size
+            self.ranges.popleft()
+        return self.source
+
+
+def paced_audio(data, muted, trim):
+    if not muted or not trim:
+        return device_audio(data,muted)
+    # Only vary silence going to the dummy/muted output. Keep source samples
+    # intact for verification and never stretch or truncate audible speech.
+    return bytes(4*max(1,round(len(data)/4*1000/(1000+trim))))
+
+
 def pump(items, device, state):
     """Feed the device and clock on a worker. Window activity cannot gate sound."""
     partial = bytearray()
     pending = deque()
     submitted = 0
+    clock=DeviceClock()
+    view=getattr(state,'view',None)
+    previous=last_report=0
     origin = None
     running = ended = False
     try:
@@ -88,7 +120,10 @@ def pump(items, device, state):
                         origin = stamp
                     if len(data) % 4:
                         raise ValueError('Incomplete stereo sample')
-                    checked(s.SDL_QueueAudio(device, device_audio(data, state.muted), len(data)))
+                    trim=view.pace(time.monotonic()) if view else 0
+                    packet=paced_audio(data,state.muted,trim)
+                    checked(s.SDL_QueueAudio(device,packet,len(packet)))
+                    clock.push(len(data),len(packet))
                     submitted += len(data)
                     partial.extend(data)
                     while len(partial) >= BLOCK:
@@ -101,9 +136,15 @@ def pump(items, device, state):
                     raise RuntimeError('No audio')
                 s.SDL_PauseAudioDevice(device, 0)
                 running = True
-            consumed = submitted - queued
+            consumed = clock.position(queued)
             if running:
                 state.clock = origin + consumed/BPS
+                if view and consumed>previous and time.monotonic()-last_report>=.045:
+                    last_report=time.monotonic()
+                    previous=consumed
+                    # Difference between remaining source and device durations.
+                    bias=(submitted-consumed-queued)/BPS
+                    print(f'CLOCK {last_report} {consumed/BPS} {bias}',flush=True)
             while pending and pending[0][0] <= consumed:
                 _, count, checksum = pending.popleft()
                 print(f'PCM {count} {checksum:08X} {state.shown}', flush=True)
@@ -124,7 +165,7 @@ def pump(items, device, state):
 def play(items, device, renderer, window, muted, view=None):
     mute_status(window, muted)
     # Limit video memory even if the compositor suspends the window.
-    state = SimpleNamespace(stop=False, done=False, muted=muted, error=None,
+    state = SimpleNamespace(stop=False, done=False, muted=muted, error=None, view=view,
                             clock=None, shown=0, frames=deque(maxlen=140))
     thread = threading.Thread(target=pump, args=(items, device, state))
     thread.start()

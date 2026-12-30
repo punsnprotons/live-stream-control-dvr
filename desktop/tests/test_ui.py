@@ -120,6 +120,20 @@ class DesktopTests(unittest.TestCase):
         self.assertFalse(w.status.isVisible())
         self.assertEqual(w.sound.shortcut().toString(),'M')
         self.assertEqual(w.full.shortcut().toString(),'F')
+        import time
+        member=mesh.roster.pop('C')
+        peer=r.peers.pop('C')
+        r.peers['B'].update(offset=-1.2,_sent=time.monotonic())
+        w.sync()
+        self.assertIn('B 1.20 s behind',w.heading.text())
+        r.peers['B']['offset']=.02
+        w.sync()
+        self.assertIn('within 0.05 s',w.heading.text())
+        r.peers['B']['_sent']-=5
+        w.sync()
+        self.assertIn('Timing unavailable',w.heading.text())
+        mesh.roster['C']=member
+        r.peers['C']=peer
         r.peers['B']['running']=False
         w.sync()
         self.assertTrue(w.status.isVisible())

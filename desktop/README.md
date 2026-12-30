@@ -28,6 +28,14 @@ Connect A to B with a private Ethernet cable or an isolated switch. Both wired a
 4. Check the code and laptop count on both screens. Click **Trust 2 laptops** on each. If they differ, check the cables and devices. A saved group keeps its membership when a laptop disconnects.
 5. Configure the optional Wi-Fi backup below. When A shows **2 connected**, paste the authorised YouTube Live link on A. Choose 5–30 minutes and 720p or 1080p. For a quiet rehearsal click **Sound on** first and confirm all laptops will start muted. Click **Start playback**.
 
+### Backup timing
+
+Run v0.5.1 on both laptops. Leave the backup muted in the app. After the players verify matching footage, the backup gently adjusts how fast it plays through muted video. A keeps its own clock. No programme audio is skipped or rewound to make the correction. The two-laptop header shows the estimated difference between players. A late join may still miss the opening.
+
+1. Watch for **B within 0.05 s of A** to hold for at least ten seconds. This is a rehearsal target. The estimate excludes HDMI, speaker and mixer delays.
+2. If timing is unavailable or the gap exceeds ten seconds, do not switch blindly. Check Ethernet, the stream on both laptops and the reserves. The backup runs independently if reports stop. Corrections apply only to small offsets while B is muted.
+3. Before switching, keep B closed on the mixer, unmute in the app and allow about two seconds for sound. Check the next words on headphones. Unmuting ends adjustment. If aligned, change HDMI and mixer together. Use the holding source if uncertain.
+
 ### Automatic Wi-Fi backup
 
 1. Save the venue Wi-Fi on **both** devices using system settings. Complete any portal sign-in and confirm video plays. Test that the network can reconnect without prompting.

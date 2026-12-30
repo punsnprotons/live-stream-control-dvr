@@ -26,6 +26,17 @@ class NativeOutput:
         self.error = ''
         self.last_progress = None
         self.video_frames = 0
+        self.first_pts = None
+        self.position = None
+
+    def playhead(self, now):
+        sample=self.position
+        if self.first_pts is None or not sample or self.starved or self.closed:
+            return None
+        stamp,elapsed,bias=sample
+        age=now-stamp
+        if 0<=age<=.22:
+            return self.first_pts+elapsed+age,bias
 
     @property
     def expected_peers(self):
@@ -71,6 +82,8 @@ class NativeOutput:
             elif line.startswith(b'MUTED '):
                 self.muted = line.split()[1] == b'1'
                 self.mute_log.append((self.played, self.muted))
+            elif line.startswith(b'CLOCK '):
+                self.position=tuple(map(float,line.split()[1:]))
             elif line.startswith(b'PCM '):
                 _, size, value, video = line.split()
                 self.video_frames = int(video)
@@ -109,6 +122,11 @@ class NativeOutput:
                                       frames=self.video_frames, underruns=self.underruns, muted=self.muted)
 
     def write(self, body):
+        if self.first_pts is None and self.monitor_key:
+            store=self.node.store
+            first=getattr(store,'media',{}).get(getattr(store,'cursor',None))
+            if first is not None:
+                self.first_pts=first.audio_in
         while self.node.store.sent - self.played >= 15:
             self.check()
             time.sleep(.05)
